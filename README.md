@@ -10,6 +10,14 @@ src/alert/app.py     fired by Scheduler; checks trip status, then sends the emai
 frontend/            React app
 ```
 
+## Frontend routes
+
+- `/` - premium landing page with features and a four-step journey timeline.
+- `/start-journey` - three-step traveller, journey, and safety setup wizard.
+- `/start-journey?demo=1` - setup wizard with demonstration mode preselected.
+- `/journey/<tripId>` - live traveller dashboard on the device that started the trip.
+- `/c/<contactToken>` - read-only contact page.
+
 ## 0. Prerequisites
 AWS CLI + SAM CLI configured, Python 3.12, Node 18+. In **SES (ap-south-1)** verify the sender address. While SES is in sandbox, also verify every traveller and contact address you test with (or request production access).
 

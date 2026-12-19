@@ -301,15 +301,126 @@ function LiveMap({ lat, lon, destLat, destLon, trail = [], label, destLabel }) {
   return h("div", { ref: boxRef, className: "map", role: "region", "aria-label": "Live route map" });
 }
 
+function Brand({ compact = false }) {
+  return h("a", { className: `brand${compact ? " brand-compact" : ""}`, href: "/", "aria-label": "Pahunch Gaye? home" },
+    h("span", { className: "brand-mark", "aria-hidden": "true" },
+      h("span", { className: "brand-pin" }),
+      h("span", { className: "brand-spark" })
+    ),
+    h("span", { className: "brand-name" }, "Pahunch Gaye?")
+  );
+}
+
+function Landing() {
+  function scrollTo(id) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function toggleTheme() {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("pg_theme", next);
+  }
+  const features = [
+    ["Live GPS tracking", "Share location updates with a clear on-page tracking status."],
+    ["Smart arrival monitoring", "Countdown and overdue status stay visible throughout the trip."],
+    ["Trusted contact alerts", "A separate guardian link and email alerts keep family informed."],
+    ["Winter weather awareness", "Visibility bands and fog-safe guidance use live forecasts."],
+    ["Safe arrival confirmation", "Mark the journey reached and stop scheduled alerts."],
+    ["Secure guardian sharing", "Random contact tokens provide read-only trip updates."],
+  ];
+  const steps = [
+    ["1", "Enter journey details", "Add the traveller, destination and trusted contact."],
+    ["2", "Start GPS tracking", "Consent to location sharing and begin live updates."],
+    ["3", "Share safely", "Send the read-only guardian link to the trusted contact."],
+    ["4", "Confirm arrival", "Close the trip when the traveller reaches the destination."],
+  ];
+  return h("div", { className: "site-shell" },
+    h("header", { className: "site-header" },
+      h("nav", { className: "site-nav", "aria-label": "Main navigation" },
+        h(Brand),
+        h("div", { className: "nav-links" },
+          h("button", { type: "button", onClick: () => scrollTo("features") }, "Features"),
+          h("button", { type: "button", onClick: () => scrollTo("how-it-works") }, "How It Works"),
+          h("button", { type: "button", className: "theme-toggle", onClick: toggleTheme, "aria-label": "Toggle light and dark theme" }, "Theme"),
+          h("a", { className: "nav-start", href: "/start-journey" }, "Start Journey")
+        )
+      )
+    ),
+    h("main", { className: "landing-main" },
+      h("section", { className: "hero" },
+        h("div", { className: "hero-grid" },
+          h("div", { className: "hero-copy" },
+            h("span", { className: "eyebrow" }, "Winter journey safety"),
+            h("h1", null, "Every journey deserves a", h("span", null, " safe arrival.")),
+            h("p", null, "Live GPS tracking, smart arrival monitoring, and trusted contact alerts for safer winter journeys."),
+            h("div", { className: "hero-actions" },
+              h("a", { className: "go hero-primary", href: "/start-journey" }, "Start Safe Journey"),
+              h("a", { className: "secondary hero-secondary", href: "/start-journey?demo=1" }, "Try Live Demo")
+            )
+          ),
+          h("div", { className: "route-preview", "aria-label": "Illustration of a tracked route" },
+            h("div", { className: "route-sky" }),
+            h("div", { className: "route-road" },
+              h("span", { className: "route-dash route-dash-one" }),
+              h("span", { className: "route-dash route-dash-two" })
+            ),
+            h("div", { className: "route-point route-start" }, h("span", null, "Start")),
+            h("div", { className: "route-traveller" }, h("span", null, "PG")),
+            h("div", { className: "route-point route-end" }, h("span", null, "Destination"))
+          )
+        )
+      ),
+      h("section", { className: "feature-section", id: "features" },
+        h("div", { className: "section-heading" },
+          h("span", { className: "eyebrow" }, "Built for winter roads"),
+          h("h2", null, "Safety at every step")
+        ),
+        h("div", { className: "feature-grid" },
+          features.map((feature, index) => h("article", { className: "feature-card", key: feature[0] },
+            h("span", { className: "feature-number" }, String(index + 1).padStart(2, "0")),
+            h("h3", null, feature[0]),
+            h("p", null, feature[1])
+          ))
+        )
+      ),
+      h("section", { className: "timeline-section", id: "how-it-works" },
+        h("div", { className: "section-heading" },
+          h("span", { className: "eyebrow" }, "How it works"),
+          h("h2", null, "One journey. Four clear steps.")
+        ),
+        h("div", { className: "timeline" },
+          steps.map((step) => h("article", { className: "timeline-step", key: step[0] },
+            h("span", { className: "timeline-number" }, step[0]),
+            h("h3", null, step[1]),
+            h("p", null, step[2])
+          ))
+        )
+      )
+    ),
+    h("footer", { className: "site-footer" },
+      h(Brand),
+      h("p", null, "Location data is used only for journey safety. Browser tracking pauses when the page closes or the device restricts background activity."),
+      h("div", { className: "footer-links" },
+        h("span", null, "About the project"),
+        h("span", null, "Privacy"),
+        h("span", null, "AWS-powered")
+      )
+    )
+  );
+}
+
 function Form({ onStart }) {
   const [f, setF] = useState(() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(CONTACT_KEY) || "{}"); } catch {}
     return {
       name: "", travellerEmail: "", contactName: saved.contactName || "", contactEmail: saved.contactEmail || "",
-      startPlace: "", destination: "", minutes: "", share: true, demo: false, notifyContactOnArrival: false,
+      startPlace: "", destination: "", minutes: "", share: true,
+      demo: new URLSearchParams(window.location.search).get("demo") === "1",
+      notifyContactOnArrival: false,
     };
   });
+  const [step, setStep] = useState(1);
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem(LANG_KEY);
     return ["en", "te", "hi"].includes(saved) ? saved : "en";
@@ -470,58 +581,124 @@ function Form({ onStart }) {
     } catch (e) { setErr(e.message); } finally { setBusy(false); setStatusText(""); }
   }
 
-  return h(
-    "form",
-    { onSubmit: submit },
-    h("label", { className: "language-select" }, t(lang, "Language"),
-      h("select", { value: lang, onChange: changeLanguage },
-        h("option", { value: "en" }, t(lang, "English")),
-        h("option", { value: "te" }, t(lang, "Telugu")),
-        h("option", { value: "hi" }, t(lang, "Hindi"))
+  function validateStep(nextStep) {
+    setErr("");
+    if (step === 1) {
+      if (!f.name.trim() || !f.travellerEmail.trim() || !f.contactEmail.trim()) {
+        setErr("Enter the traveller and trusted contact details.");
+        return;
+      }
+      if (f.travellerEmail.trim().toLowerCase() === f.contactEmail.trim().toLowerCase()) {
+        setErr("Traveller and trusted contact emails must be different.");
+        return;
+      }
+    }
+    if (step === 2) {
+      if (!f.destination.trim() || !f.minutes || Number(f.minutes) < 1) {
+        setErr("Enter a destination and expected travel duration.");
+        return;
+      }
+    }
+    setStep(nextStep);
+  }
+
+  const progressSteps = ["Traveller", "Journey", "Safety"];
+  return h("div", { className: "setup-shell" },
+    h("header", { className: "setup-header" },
+      h(Brand),
+      h("a", { className: "text-link", href: "/" }, "Exit setup")
+    ),
+    h("main", { className: "setup-main" },
+      h("section", { className: "wizard-card" },
+        h("div", { className: "wizard-progress", "aria-label": "Journey setup progress" },
+          progressSteps.map((label, index) => h("div", {
+            key: label,
+            className: `progress-step${step === index + 1 ? " active" : ""}${step > index + 1 ? " complete" : ""}`,
+          },
+            h("span", null, step > index + 1 ? "OK" : String(index + 1)),
+            h("strong", null, label)
+          ))
+        ),
+        h("form", { onSubmit: submit },
+          h("div", { className: "wizard-heading" },
+            h("label", { className: "language-select" }, t(lang, "Language"),
+              h("select", { value: lang, onChange: changeLanguage },
+                h("option", { value: "en" }, t(lang, "English")),
+                h("option", { value: "te" }, t(lang, "Telugu")),
+                h("option", { value: "hi" }, t(lang, "Hindi"))
+              )
+            ),
+            h("span", { className: "eyebrow" }, `Step ${step} of 3`)
+          ),
+          step === 1 && h("section", { className: "wizard-step" },
+            h("h1", null, "Who is travelling?"),
+            h("p", { className: "lede" }, "Add the traveller and one trusted contact who should receive safety updates."),
+            h("div", { className: "form-grid" },
+              h("label", null, t(lang, "Your name"), h("input", { required: true, maxLength: 80, value: f.name, onChange: set("name"), autoComplete: "name" })),
+              h("label", null, t(lang, "Your email"), h("input", { required: true, type: "email", value: f.travellerEmail, onChange: set("travellerEmail"), autoComplete: "email" })),
+              h("label", null, t(lang, "Contact's name"), h("input", { maxLength: 80, value: f.contactName, onChange: set("contactName"), autoComplete: "name" })),
+              h("label", null, t(lang, "Contact's email"), h("input", { required: true, type: "email", value: f.contactEmail, onChange: set("contactEmail"), autoComplete: "email" }))
+            ),
+            h("button", { type: "button", className: "text-button forget-details", onClick: forgetContactDetails }, "Forget saved details")
+          ),
+          step === 2 && h("section", { className: "wizard-step" },
+            h("h1", null, "Plan the journey"),
+            h("p", { className: "lede" }, "Use GPS for the starting point or enter both places manually."),
+            h("div", { className: "form-grid" },
+              h("label", null, t(lang, "Starting village / town"), h("input", { maxLength: 120, placeholder: "Auto-detect GPS or enter a place", value: f.startPlace, onChange: setStartPlace })),
+              h("label", null, t(lang, "Destination village / town"), h("input", { required: true, maxLength: 120, placeholder: "Village or town", value: f.destination, onChange: set("destination") })),
+              h("label", null, t(lang, "Travel time (minutes)"), h("input", { required: true, type: "number", inputMode: "numeric", min: "1", max: "1440", step: "1", value: f.minutes, onChange: set("minutes") }))
+            ),
+            h("p", { className: "hint", role: "status" }, autoLocationStatus),
+            h("button", { type: "button", className: "text-button fog-check", onClick: checkFogBeforeLeave, disabled: fogForecastBusy }, t(lang, fogForecastBusy ? "Checking fog..." : "Check fog before I leave")),
+            fogForecast && h("section", { className: "forecast-card", "aria-label": "Fog forecast for the next 12 hours" },
+              h("div", { className: "forecast-bars" }, fogForecast.hours.map((hour) => h("div", {
+                key: hour.time,
+                className: `forecast-bar fog-band-${fogBand(hour.visibilityM)}`,
+                title: `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${hour.visibilityM} m`,
+                "aria-label": `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${fogLabel(hour.visibilityM, lang)}`,
+              }))),
+              h("div", { className: "forecast-legend" },
+                h("span", null, t(lang, "Dense fog")),
+                h("span", null, t(lang, "Fog")),
+                h("span", null, t(lang, "Clear"))
+              ),
+              h("p", null, fogForecast.fogUntil
+                ? `${t(lang, "Fog likely until about")} ${fogForecast.fogUntil}.`
+                : fogForecast.fogExpected ? t(lang, "Fog may persist through the next 12 hours.") : t(lang, "No fog forecast in the next 12 hours."))
+            )
+          ),
+          step === 3 && h("section", { className: "wizard-step" },
+            h("h1", null, "Safety settings"),
+            h("p", { className: "lede" }, "Choose what to share and review the journey before starting."),
+            h("div", { className: "setting-list" },
+              h("label", { className: "check setting-row" }, h("input", { type: "checkbox", checked: f.share, onChange: set("share") }), h("span", null, h("b", null, "Share live GPS"), h("small", null, "This sends location updates while this page remains open."))),
+              h("label", { className: "check setting-row" }, h("input", { type: "checkbox", checked: f.notifyContactOnArrival, onChange: set("notifyContactOnArrival") }), h("span", null, h("b", null, "Arrival email"), h("small", null, "Email your trusted contact when you confirm arrival."))),
+              h("label", { className: "check setting-row" }, h("input", { type: "checkbox", checked: f.demo, onChange: set("demo") }), h("span", null, h("b", null, "Demonstration mode"), h("small", null, "Use faster countdowns and alerts for a three-minute demo.")))
+            ),
+            h("section", { className: "journey-summary", "aria-label": "Journey summary" },
+              h("h2", null, "Journey summary"),
+              h("dl", null,
+                h("div", null, h("dt", null, "Traveller"), h("dd", null, f.name || "Not entered")),
+                h("div", null, h("dt", null, "Starting point"), h("dd", null, f.startPlace || "Auto-detect")),
+                h("div", null, h("dt", null, "Destination"), h("dd", null, f.destination || "Not entered")),
+                h("div", null, h("dt", null, "Expected duration"), h("dd", null, f.minutes ? `${f.minutes} minutes` : "Not entered")),
+                h("div", null, h("dt", null, "Trusted contact"), h("dd", null, f.contactEmail || "Not entered"))
+              )
+            )
+          ),
+          err && h("p", { className: "err", role: "alert" }, err),
+          h("div", { className: "wizard-actions" },
+            step > 1
+              ? h("button", { type: "button", className: "secondary", onClick: () => setStep(step - 1) }, "Back")
+              : h("a", { className: "secondary", href: "/" }, "Cancel"),
+            step < 3
+              ? h("button", { type: "button", className: "go", onClick: () => validateStep(step + 1) }, "Continue")
+              : h("button", { className: "go", disabled: busy }, busy ? (statusText || "Starting journey...") : "Start Journey")
+          )
+        )
       )
-    ),
-    h("h1", null, t(lang, "Pahunch gaye?")),
-    h("p", { className: "lede" }, lang === "en"
-      ? "Auto-tracks your live journey to any village or town in winter fog. Alerts your trusted contact if you don't arrive on time."
-      : lang === "te"
-        ? "పొగమంచులో మీ ప్రయాణాన్ని చూపిస్తుంది. సమయానికి చేరుకోకపోతే మీ పరిచయ వ్యక్తికి సమాచారం పంపుతుంది."
-        : "कोहरे में आपकी यात्रा दिखाता है। समय पर न पहुंचने पर आपके संपर्क को सूचना भेजता है।"),
-    h("label", null, t(lang, "Your name"), h("input", { required: true, maxLength: 80, value: f.name, onChange: set("name"), autoComplete: "name" })),
-    h("label", null, t(lang, "Your email"), h("input", { required: true, type: "email", value: f.travellerEmail, onChange: set("travellerEmail"), autoComplete: "email" })),
-    h("label", null, t(lang, "Contact's name"), h("input", { maxLength: 80, value: f.contactName, onChange: set("contactName"), autoComplete: "name" })),
-    h("label", null, t(lang, "Contact's email"), h("input", { required: true, type: "email", value: f.contactEmail, onChange: set("contactEmail"), autoComplete: "email" })),
-    h("button", { type: "button", className: "text-button forget-details", onClick: forgetContactDetails }, "Forget saved details"),
-    h("label", null, t(lang, "Starting village / town (leave blank for auto-GPS)"), h("input", { maxLength: 120, placeholder: "Auto-detect GPS (or type e.g. Agiripalle)", value: f.startPlace, onChange: setStartPlace })),
-    h("p", { className: "hint", role: "status" }, autoLocationStatus),
-    h("label", null, t(lang, "Destination village / town"), h("input", { required: true, maxLength: 120, placeholder: "e.g. Nuzvid, Hanuman Junction...", value: f.destination, onChange: set("destination") })),
-    h("label", null, t(lang, "Travel time (minutes)"), h("input", { required: true, type: "number", inputMode: "numeric", min: "1", max: "1440", step: "1", value: f.minutes, onChange: set("minutes") })),
-    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.share, onChange: set("share") }), h("span", null, t(lang, "Share live GPS and track route on map"))),
-    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.notifyContactOnArrival, onChange: set("notifyContactOnArrival") }), h("span", null, t(lang, "Tell my contact when I arrive"))),
-    h("button", { type: "button", className: "text-button fog-check", onClick: checkFogBeforeLeave, disabled: fogForecastBusy }, t(lang, fogForecastBusy ? "Checking fog..." : "Check fog before I leave")),
-    fogForecast && h("section", { className: "forecast-card", "aria-label": "Fog forecast for the next 12 hours" },
-      h("div", { className: "forecast-bars" }, fogForecast.hours.map((hour) => {
-        const band = fogBand(hour.visibilityM);
-        return h("div", {
-          key: hour.time,
-          className: `forecast-bar fog-band-${band}`,
-          title: `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${hour.visibilityM} m`,
-          "aria-label": `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${fogLabel(hour.visibilityM, lang)}`,
-        });
-      })),
-      h("div", { className: "forecast-legend" },
-        h("span", null, t(lang, "Dense fog")),
-        h("span", null, t(lang, "Fog")),
-        h("span", null, t(lang, "Clear"))
-      ),
-      h("p", null, fogForecast.fogUntil
-        ? `${t(lang, "Fog likely until about")} ${fogForecast.fogUntil}.`
-        : fogForecast.fogExpected
-          ? t(lang, "Fog may persist through the next 12 hours.")
-          : t(lang, "No fog forecast in the next 12 hours."))
-    ),
-    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.demo, onChange: set("demo") }), h("span", null, t(lang, "Demo mode: 1 minute = 1 second (ETA at least 60 s)"))),
-    err && h("p", { className: "err", role: "alert" }, err),
-    h("button", { className: "go", disabled: busy }, busy ? (statusText || "Starting...") : t(lang, "Start trip"))
+    )
   );
 }
 
@@ -1281,8 +1458,13 @@ function ContactPage({ token, lang }) {
 export default function App() {
   const trackId = new URLSearchParams(window.location.search).get("track");
   const contactMatch = window.location.pathname.match(/^\/c\/([^/]+)\/?$/);
+  const journeyMatch = window.location.pathname.match(/^\/journey\/([^/]+)\/?$/);
   const [trip, setTrip] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } });
   const [msg, setMsg] = useState("");
+  useEffect(() => {
+    const saved = localStorage.getItem("pg_theme");
+    if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+  }, []);
   useEffect(() => {
     if (!contactMatch) document.documentElement.lang = trip?.lang || localStorage.getItem(LANG_KEY) || "en";
   }, [contactMatch, trip?.lang]);
@@ -1292,14 +1474,54 @@ export default function App() {
     return h(ContactPage, { token: contactMatch[1], lang });
   }
   if (trackId) return h("main", null, h(GuardianTracker, { tripId: trackId }));
-  return h(
-    "main",
-    null,
-    trip
-      ? h(Trip, { trip, setTrip, onDone: (m) => { setTrip(null); setMsg(m); } })
-      : h(React.Fragment, null, msg && h("div", { className: "ok", role: "status" },
-          h("p", null, msg),
-          h("button", { type: "button", className: "dismiss", onClick: () => setMsg("") }, "Dismiss")
-        ), h(Form, { onStart: (t) => { setMsg(""); setTrip(t); } }))
+  if (journeyMatch) {
+    if (!trip || trip.tripId !== journeyMatch[1]) {
+      return h("main", null,
+        h("h1", null, "Journey not available"),
+        h("p", { className: "lede" }, "Start a new journey on this device or open the read-only guardian link."),
+        h("a", { className: "go", href: "/start-journey" }, "Start Journey")
+      );
+    }
+    return h("div", { className: "dashboard-shell" },
+      h("header", { className: "dashboard-header" },
+        h(Brand),
+        h("span", { className: "live-pill" }, "Live journey"),
+        h("a", { className: "theme-label", href: "/" }, "Home")
+      ),
+      h("main", { className: "dashboard-main" },
+        h(Trip, { trip, setTrip, onDone: (m) => { setTrip(null); setMsg(m); window.history.pushState({}, "", "/"); } })
+      )
+    );
+  }
+  if (window.location.pathname === "/start-journey" || window.location.pathname === "/demo") {
+    if (trip) {
+      window.history.replaceState({}, "", `/journey/${trip.tripId}`);
+      window.location.reload();
+      return h("main", null, h("p", { className: "lede" }, "Opening live journey..."));
+    }
+    return h("div", null,
+      h(Form, { onStart: (t) => {
+        setMsg("");
+        setTrip(t);
+        window.history.pushState({}, "", `/journey/${t.tripId}`);
+        window.location.reload();
+      } })
+    );
+  }
+  if (window.location.pathname === "/" || window.location.pathname === "") {
+    if (trip) {
+      return h("main", null,
+        h("div", { className: "resume-banner" },
+          h("span", null, "An active trip is saved on this device."),
+          h("a", { className: "secondary", href: `/journey/${trip.tripId}` }, "Resume journey")
+        ),
+        h(Landing)
+      );
+    }
+    return h(Landing);
+  }
+  return h("main", null,
+    h("h1", null, "Page not found"),
+    h("a", { className: "go", href: "/" }, "Go to Home")
   );
 }
