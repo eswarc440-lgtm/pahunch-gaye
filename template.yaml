@@ -46,6 +46,10 @@ Resources:
       DefaultRouteSettings: {ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10}
       RouteSettings:
         "POST /trips": {ThrottlingBurstLimit: 5, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/extend": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "GET /contact/{token}": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /contact/{token}/confirm": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/sos": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
 
   AlertFunction:
     Type: AWS::Serverless::Function
@@ -99,6 +103,8 @@ Resources:
           ALERT_ARN: !GetAtt AlertFunction.Arn
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
           ENABLE_DEMO: !Ref EnableDemo
+          SENDER_EMAIL: !Ref SenderEmail
+          APP_URL: !Select [0, !Ref AllowedOrigins]
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -112,11 +118,19 @@ Resources:
               Action: iam:PassRole
               Resource: !GetAtt SchedulerRole.Arn
               Condition: {StringEquals: {"iam:PassedToService": scheduler.amazonaws.com}}
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}
+              Condition: {StringEquals: {"ses:FromAddress": !Ref SenderEmail}}
       Events:
         Create: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /trips}}
         GetTrip: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET, Path: "/trips/{id}"}}
         Location: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/location"}}
         Reached: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/reached"}}
+        Extend: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/extend"}}
+        ContactPage: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET, Path: "/contact/{token}"}}
+        ContactConfirm: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/contact/{token}/confirm"}}
+        Sos: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/sos"}}
 
   WebBucket:
     Type: AWS::S3::Bucket
