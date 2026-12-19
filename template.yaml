@@ -50,6 +50,8 @@ Resources:
         "GET /contact/{token}": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
         "POST /contact/{token}/confirm": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
         "POST /trips/{id}/sos": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/check-in": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/cancel": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
 
   AlertFunction:
     Type: AWS::Serverless::Function
@@ -131,6 +133,8 @@ Resources:
         ContactPage: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET, Path: "/contact/{token}"}}
         ContactConfirm: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/contact/{token}/confirm"}}
         Sos: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/sos"}}
+        CheckIn: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/check-in"}}
+        Cancel: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/cancel"}}
 
   WebBucket:
     Type: AWS::S3::Bucket

@@ -17,6 +17,18 @@ frontend/            React app
 - `/start-journey?demo=1` - setup wizard with demonstration mode preselected.
 - `/journey/<tripId>` - live traveller dashboard on the device that started the trip.
 - `/c/<contactToken>` - read-only contact page.
+- `/dashboard` - local overview, active journey, and saved device journey history.
+
+## Adaptive journey safety
+
+The live dashboard uses a transparent weighted score with weather, GPS freshness, ETA delay, route deviation and stationary duration. Missing data is not treated as dangerous. The current prototype thresholds are configurable and do not predict accidents or guarantee safety.
+
+- Normal: 0-24
+- Caution: 25-49
+- High Attention: 50-74
+- Critical Attention: 75-100
+
+Travellers can record safe, break, difficulty or assistance check-ins at `POST /trips/<tripId>/check-in`. Demo controls only change the on-screen simulation and never send real emails or mix simulated state into a real trip.
 
 ## 0. Prerequisites
 AWS CLI + SAM CLI configured, Python 3.12, Node 18+. In **SES (ap-south-1)** verify the sender address. While SES is in sandbox, also verify every traveller and contact address you test with (or request production access).

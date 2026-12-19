@@ -488,6 +488,35 @@ def reached(tid):
     return resp(200, {"status": "reached"})
 
 
+def cancel(tid):
+    item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not item:
+        raise Err(404, "Trip not found")
+    if item.get("status") == "cancelled":
+        return resp(200, {"status": "cancelled"})
+    if item.get("status") != "active":
+        raise Err(409, "Trip is no longer active")
+    now = int(time.time())
+    try:
+        table().update_item(
+            Key={"tripId": tid},
+            UpdateExpression="SET #s=:cancelled, cancelledAt=:now",
+            ConditionExpression="#s=:active",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":cancelled": "cancelled", ":now": now, ":active": "active"},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise Err(409, "Trip is no longer active")
+        raise
+    for kind in ("traveller", "contact"):
+        try:
+            delete_schedule(f"{tid}-{kind}")
+        except Exception:
+            log.exception("schedule cleanup failed during cancellation for %s", tid)
+    return resp(200, {"status": "cancelled"})
+
+
 def contact_get(token):
     mapping = contact_mapping(token)
     if not mapping:
@@ -503,6 +532,8 @@ def contact_get(token):
         "destination": item["destination"],
         "etaIso": iso(int(item["etaEpoch"])),
         "status": item["status"],
+        "checkInStatus": item.get("checkInStatus"),
+        "checkInAt": iso(int(item["checkInAt"])) if "checkInAt" in item else None,
         "lastPlaceName": place,
         "lastLat": float(item["lastLat"]) if "lastLat" in item else None,
         "lastLon": float(item["lastLon"]) if "lastLon" in item else None,
@@ -522,6 +553,33 @@ def contact_confirm(token):
         item = mark_reached(tid)
         send_arrival_email(tid, item)
     return resp(200, {"status": "reached"})
+
+
+def check_in(tid, b):
+    response = b.get("response")
+    allowed = ("safe", "break", "difficulties", "assistance")
+    if response not in allowed:
+        raise Err(400, "response must be safe, break, difficulties, or assistance")
+    item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not item:
+        raise Err(404, "Trip not found")
+    if item.get("status") != "active":
+        raise Err(409, "Trip is no longer active")
+    now = int(time.time())
+    event = {"type": "check-in", "response": response, "at": now}
+    try:
+        table().update_item(
+            Key={"tripId": tid},
+            UpdateExpression="SET checkInStatus=:status, checkInAt=:at, safetyEvents=list_append(if_not_exists(safetyEvents, :empty), :event)",
+            ConditionExpression="#s = :active",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":status": response, ":at": now, ":active": "active", ":empty": [], ":event": [event]},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise Err(409, "Trip is no longer active")
+        raise
+    return resp(200, {"status": "recorded", "response": response})
 
 
 def sos(tid, b):
@@ -611,6 +669,9 @@ def get_trip(tid):
         "lastLocationAt": iso(int(item["lastLocationAt"])) if "lastLocationAt" in item else None,
         "lang": item.get("lang", "en"),
         "trail": trail,
+        "checkInStatus": item.get("checkInStatus"),
+        "checkInAt": iso(int(item["checkInAt"])) if "checkInAt" in item else None,
+        "safetyEvents": item.get("safetyEvents", [])[-20:],
     })
 
 
@@ -644,12 +705,16 @@ def handler(event, ctx):
         if route == "GET /trips/{id}": return get_trip(tid)
         if route.endswith("/sos"):
             return sos(tid, b)
+        if route.endswith("/check-in"):
+            return check_in(tid, b)
         if route.endswith("/location"):
             return location(tid, b)
         if route.endswith("/extend"):
             return extend(tid, b)
         if route.endswith("/reached"):
             return reached(tid)
+        if route.endswith("/cancel"):
+            return cancel(tid)
         raise Err(404, "Not found")
     except Err as e:
         return resp(e.code, {"error": e.msg})

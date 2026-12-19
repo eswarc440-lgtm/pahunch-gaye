@@ -1,11 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { calculateJourneyRisk } from "./riskEngine.js";
+import {
+  AlertTriangle, Bell, Check, CloudSun, History, House, MapPin,
+  Navigation, Plus, ShieldCheck, UserRound,
+} from "lucide-react";
 
 window.L = L;
 const h = React.createElement;
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const KEY = "pg_trip";
+const HISTORY_KEY = "pg_journey_history";
 const LANG_KEY = "pg_lang";
 const CONTACT_KEY = "pg_contact";
 const DICT = {
@@ -216,6 +222,23 @@ const mmss = (ms) => {
   return (hVal ? `${hVal}:` : "") + `${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 };
 
+function recordJourneyHistory(trip, status) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    const entry = {
+      tripId: trip.tripId,
+      name: trip.name,
+      destination: trip.resolvedDestination || trip.destination,
+      status,
+      demo: !!trip.demo,
+      closedAt: new Date().toISOString(),
+      createdAt: trip.trackingStartedAt ? new Date(trip.trackingStartedAt).toISOString() : null,
+    };
+    const next = [entry, ...saved.filter((item) => item.tripId !== trip.tripId)].slice(0, 20);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch {}
+}
+
 function LiveMap({ lat, lon, destLat, destLon, trail = [], label, destLabel }) {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
@@ -370,6 +393,17 @@ function Landing() {
           )
         )
       ),
+      h("section", { className: "home-safety-card", "aria-label": "Journey safety status" },
+        h("div", null,
+          h("span", { className: "eyebrow" }, "Journey safety status"),
+          h("h2", null, "No active journey")
+        ),
+        h("div", { className: "home-safety-grid" },
+          h("div", null, h("span", null, "Current conditions"), h("strong", null, "Available after start")),
+          h("div", null, h("span", null, "Visibility"), h("strong", null, "Not retrieved")),
+          h("div", null, h("span", null, "Journey risk"), h("strong", null, "Not evaluated"))
+        )
+      ),
       h("section", { className: "feature-section", id: "features" },
         h("div", { className: "section-heading" },
           h("span", { className: "eyebrow" }, "Built for winter roads"),
@@ -406,6 +440,67 @@ function Landing() {
         h("span", null, "AWS-powered")
       )
     )
+  );
+}
+
+function DashboardHome({ trip }) {
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch {}
+  return h("div", { className: "app-dashboard" },
+    h("div", { className: "dashboard-welcome" },
+      h("div", null,
+        h("span", { className: "eyebrow" }, "Journey dashboard"),
+        h("h1", null, "Your journey overview")
+      ),
+      h("a", { className: "primary-action", href: "/start-journey" }, h(Plus, { size: 18 }), " Start New Journey")
+    ),
+    trip
+      ? h("section", { className: "active-journey-card" },
+          h("div", { className: "active-card-heading" },
+            h("div", null,
+              h("span", { className: "status-dot" }),
+              h("span", null, "Active journey")
+            ),
+            h("span", { className: "status-pill" }, trip.demo ? "Demo" : "Live")
+          ),
+          h("h2", null, trip.resolvedDestination || trip.destination),
+          h("p", null, `${trip.name} is travelling from ${trip.currentPlace || "your starting location"}.`),
+          h("a", { className: "secondary-action", href: `/journey/${trip.tripId}` }, h(Navigation, { size: 18 }), " Open Journey")
+        )
+      : h("section", { className: "empty-state-card" },
+          h("div", { className: "empty-icon" }, h(MapPin, { size: 24 })),
+          h("div", null, h("h2", null, "No active journey"), h("p", null, "Start a journey to enable live GPS updates and trusted-contact alerts.")),
+          h("a", { className: "secondary-action", href: "/start-journey" }, "Start journey")
+        ),
+    h("div", { className: "dashboard-grid" },
+      h("section", { className: "dashboard-panel" },
+        h("div", { className: "panel-heading" }, h("h2", null, "Journey history"), h(History, { size: 18 })),
+        history.length
+          ? h("div", { className: "history-list" }, history.slice(0, 5).map((item) =>
+              h("article", { className: "history-item", key: item.tripId },
+                h("div", null, h("strong", null, item.destination), h("span", null, item.closedAt ? new Date(item.closedAt).toLocaleString() : "Recent")),
+                h("span", { className: `history-status ${item.status}` }, item.status)
+              )
+            ))
+          : h("p", { className: "hint" }, "Completed and cancelled journeys will appear here.")
+      ),
+      h("section", { className: "dashboard-panel" },
+        h("div", { className: "panel-heading" }, h("h2", null, "Safety tools"), h(ShieldCheck, { size: 18 })),
+        h("div", { className: "safety-tool-list" },
+          h("a", { href: "/start-journey" }, h(CloudSun, { size: 20 }), h("span", null, h("strong", null, "Weather safety"), h("small", null, "Check fog on the journey setup screen"))),
+          h("a", { href: "/start-journey" }, h(AlertTriangle, { size: 20 }), h("span", null, h("strong", null, "Emergency contacts"), h("small", null, "Manage your trusted contact")))
+        )
+      )
+    )
+  );
+}
+
+function MobileNavigation({ trip }) {
+  return h("nav", { className: "mobile-nav", "aria-label": "Mobile navigation" },
+    h("a", { href: "/dashboard", className: "active" }, h(House, { size: 20 }), h("span", null, "Home")),
+    h("a", { href: trip ? `/journey/${trip.tripId}` : "/start-journey" }, h(Navigation, { size: 20 }), h("span", null, "Journey")),
+    h("a", { href: "/dashboard#history" }, h(History, { size: 20 }), h("span", null, "History")),
+    h("button", { type: "button", onClick: () => { document.documentElement.dataset.theme = "dark"; } }, h(UserRound, { size: 20 }), h("span", null, "Profile"))
   );
 }
 
@@ -705,6 +800,8 @@ function Form({ onStart }) {
 function Trip({ trip, setTrip, onDone }) {
   const [now, setNow] = useState(Date.now());
   const [err, setErr] = useState("");
+  const [checkInStatus, setCheckInStatus] = useState(trip.checkInStatus || "");
+  const [demoSignal, setDemoSignal] = useState("normal");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -987,6 +1084,20 @@ function Trip({ trip, setTrip, onDone }) {
     });
   }
 
+  async function respondToSafetyCheck(value) {
+    const response = value === "I am safe" ? "safe"
+      : value === "Taking a break" ? "break"
+      : value === "Facing travel difficulties" ? "difficulties"
+      : "assistance";
+    try {
+      await call(`/trips/${ref.current.tripId}/check-in`, { response });
+      setCheckInStatus(value);
+      save({ ...ref.current, checkInStatus: value });
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+
   useEffect(() => {
     const tick = setInterval(() => {
       const currentTime = Date.now();
@@ -1082,6 +1193,7 @@ function Trip({ trip, setTrip, onDone }) {
       clearRetryTimer();
       clearNoResponseTimer();
       pendingPositionRef.current = null;
+      recordJourneyHistory(trip, "arrived");
       localStorage.removeItem(KEY);
       onDone("Glad you made it. Pending alerts are cancelled.");
     } catch (e) {
@@ -1091,6 +1203,7 @@ function Trip({ trip, setTrip, onDone }) {
         clearRetryTimer();
         clearNoResponseTimer();
         pendingPositionRef.current = null;
+        recordJourneyHistory(trip, "completed");
         localStorage.removeItem(KEY);
         onDone("Trip is no longer active");
         return;
@@ -1123,14 +1236,23 @@ function Trip({ trip, setTrip, onDone }) {
     }
   }
 
-  function cancelTrip() {
-    activeRef.current = false;
-    stopWatch();
-    clearRetryTimer();
-    clearNoResponseTimer();
-    pendingPositionRef.current = null;
-    localStorage.removeItem(KEY);
-    onDone("");
+  async function cancelTrip() {
+    setBusy(true);
+    setErr("");
+    try {
+      await call(`/trips/${trip.tripId}/cancel`, {});
+      activeRef.current = false;
+      stopWatch();
+      clearRetryTimer();
+      clearNoResponseTimer();
+      pendingPositionRef.current = null;
+      recordJourneyHistory(trip, "cancelled");
+      localStorage.removeItem(KEY);
+      onDone("Journey cancelled.");
+    } catch (e) {
+      setBusy(false);
+      setErr(e.message);
+    }
   }
 
   const lang = trip.lang || "en";
@@ -1155,6 +1277,14 @@ function Trip({ trip, setTrip, onDone }) {
     : Date.parse(trip.trackingStartedAt || "");
   const lastSuccessfulSend = lastSentAtRef.current || startedAt;
   const showTrackingWarning = trip.shared && Number.isFinite(lastSuccessfulSend) && now - lastSuccessfulSend > 20 * 60 * 1000;
+  const risk = calculateJourneyRisk({
+    visibilityM: demoSignal === "fog" ? 800 : w?.visibilityM,
+    gpsFreshMs: demoSignal === "gps-loss" ? 40 * 60 * 1000 : (lastSuccessfulSend ? now - lastSuccessfulSend : null),
+    gpsAccuracyM: currentFix?.accuracy,
+    delayMs: demoSignal === "delay" ? 30 * 60 * 1000 : Math.max(0, now - Date.parse(trip.etaIso)),
+    stationaryMs: demoSignal === "stop" ? (trip.demo ? 20000 : 20 * 60 * 1000) : 0,
+    demo: trip.demo,
+  });
 
   return h(
     "section",
@@ -1195,6 +1325,48 @@ function Trip({ trip, setTrip, onDone }) {
       ),
       trackingState === "off" && h("p", { className: "tracking-state" }, t(lang, "No location is shared. The server adds 25% time and the alert email says no location was shared.")),
       h("p", { className: "tracking-note" }, t(lang, "Keep this page open and the screen on for live tracking."))
+    ),
+    h("section", { className: "risk-summary", "aria-label": "Journey risk report" },
+      h("div", { className: "risk-heading" },
+        h("div", null, h("span", { className: "eyebrow" }, "Adaptive journey safety"), h("h2", null, "Journey Attention Report")),
+        h("div", { className: `risk-badge risk-${risk.level.toLowerCase().replaceAll(" ", "-")}` },
+          h("strong", null, String(risk.score)), h("span", null, risk.level)
+        )
+      ),
+      h("div", { className: "risk-factors" },
+        risk.factors.map((factor) => h("div", { className: "risk-factor", key: factor.key },
+          h("span", null, factor.key),
+          h("strong", null, factor.label),
+          h("small", null, `+${factor.contribution}`)
+        ))
+      ),
+      h("p", { className: "risk-note" }, "This is an explainable attention score, not an accident or safety prediction.")
+    ),
+    h("section", { className: "checkin-card", "aria-label": "Safety check-in" },
+      h("h2", null, "Are you safe?"),
+      h("p", { className: "hint" }, "Use this check-in after an unusual delay, stop or weather warning."),
+      h("div", { className: "checkin-actions" },
+        ["I am safe", "Taking a break", "Facing travel difficulties", "Need assistance"].map((label) =>
+          h("button", { type: "button", key: label,
+            className: checkInStatus === label ? "checkin-option selected" : "checkin-option",
+            onClick: () => respondToSafetyCheck(label) }, label)
+        )
+      ),
+      checkInStatus && h("p", { className: "extension-message", role: "status" }, `Check-in: ${checkInStatus}`)
+    ),
+    trip.demo && h("section", { className: "demo-card", "aria-label": "Demo controls" },
+      h("h2", null, "Demo controls"),
+      h("p", { className: "hint" }, "Simulated information only. No real journey conditions or real email notifications are sent."),
+      h("div", { className: "demo-actions" },
+        [
+          ["normal", "Reset"], ["fog", "Simulate fog"], ["gps-loss", "Simulate GPS loss"],
+          ["delay", "Simulate delay"], ["stop", "Simulate stop"],
+        ].map(([value, label]) => h("button", {
+          type: "button", key: value,
+          className: demoSignal === value ? "secondary selected" : "secondary",
+          onClick: () => setDemoSignal(value),
+        }, label))
+      )
     ),
     h("section", { className: "extension-card", "aria-label": "Extend trip time" },
       h("h2", null, t(lang, "Stopped for fog? Pulled over?")),
@@ -1474,6 +1646,13 @@ export default function App() {
     return h(ContactPage, { token: contactMatch[1], lang });
   }
   if (trackId) return h("main", null, h(GuardianTracker, { tripId: trackId }));
+  if (window.location.pathname === "/dashboard") {
+    return h("div", { className: "dashboard-page" },
+      h("header", { className: "dashboard-header" }, h(Brand), h("a", { className: "theme-label", href: "/" }, "Home")),
+      h("main", { className: "dashboard-main" }, h(DashboardHome, { trip })),
+      h(MobileNavigation, { trip })
+    );
+  }
   if (journeyMatch) {
     if (!trip || trip.tripId !== journeyMatch[1]) {
       return h("main", null,
@@ -1490,7 +1669,8 @@ export default function App() {
       ),
       h("main", { className: "dashboard-main" },
         h(Trip, { trip, setTrip, onDone: (m) => { setTrip(null); setMsg(m); window.history.pushState({}, "", "/"); } })
-      )
+      ),
+      h(MobileNavigation, { trip })
     );
   }
   if (window.location.pathname === "/start-journey" || window.location.pathname === "/demo") {
