@@ -1,0 +1,10 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "pahunch-gaye"
+resolve_s3 = true
+s3_prefix = "pahunch-gaye"
+region = "ap-southeast-2"
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "AllowedOrigins=\"PASTE_YOUR_WEBURL_HERE,https://pahunchgaye.amplify.app,http://localhost:5173,http://localhost:5174\" SenderEmail=\"eswarc440@gmail.com\" EnableDemo=\"true\""
+image_repositories = []

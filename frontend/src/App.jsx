@@ -6,6 +6,126 @@ window.L = L;
 const h = React.createElement;
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const KEY = "pg_trip";
+const LANG_KEY = "pg_lang";
+const CONTACT_KEY = "pg_contact";
+const DICT = {
+  te: {
+    "Language": "భాష", "English": "English", "Telugu": "తెలుగు", "Hindi": "हिन्दी",
+    "Your name": "మీ పేరు", "Your email": "మీ ఇమెయిల్", "Contact's name": "పరిచయ వ్యక్తి పేరు",
+    "Contact's email": "పరిచయ వ్యక్తి ఇమెయిల్", "Starting village / town (leave blank for auto-GPS)": "ప్రారంభ గ్రామం / పట్టణం (GPS కోసం ఖాళీగా ఉంచండి)",
+    "Destination village / town": "గమ్య గ్రామం / పట్టణం", "Travel time (minutes)": "ప్రయాణ సమయం (నిమిషాలు)",
+    "Share live GPS and track route on map": "లైవ్ GPS పంచుకుని మ్యాప్‌లో ప్రయాణాన్ని చూపండి",
+    "Tell my contact when I arrive": "చేరుకున్నప్పుడు పరిచయ వ్యక్తికి చెప్పండి",
+    "Demo mode: 1 minute = 1 second (ETA at least 60 s)": "డెమో: 1 నిమిషం = 1 సెకను (ETA కనీసం 60 సెకన్లు)",
+    "Start trip": "ప్రయాణం ప్రారంభించండి", "Check fog before I leave": "వెళ్లే ముందు పొగమంచు చూడండి",
+    "Checking fog...": "పొగమంచు చూస్తోంది...", "Pahunch gaye?": "చేరుకున్నారా?",
+    "Expected arrival in": "చేరుకోవడానికి మిగిలిన సమయం", "ETA passed": "ETA దాటింది",
+    "Stopped for fog? Pulled over?": "పొగమంచు వల్ల ఆగారా? పక్కకు ఆపారా?",
+    "Emergency": "అత్యవసరం", "Confirm and send SOS": "నిర్ధారించి SOS పంపండి",
+    "I have reached them": "వారు చేరుకున్నారు", "I am okay": "నేను బాగున్నాను",
+    "I need help": "నాకు సహాయం కావాలి", "Are you okay?": "మీరు బాగున్నారా?",
+    "Dismiss": "మూసివేయండి", "Weather": "వాతావరణం", "Visibility": "దృశ్యమానత",
+    "Fog conditions": "పొగమంచు పరిస్థితి", "Time adjustment": "సమయ సవరణ",
+    "Dense fog safety": "దట్టమైన పొగమంచు జాగ్రత్తలు", "Use low beam and fog lights.": "లో బీమ్ మరియు ఫాగ్ లైట్లు వాడండి.",
+    "Keep a large gap.": "వాహనాల మధ్య ఎక్కువ దూరం ఉంచండి.", "Do not use high beam.": "హై బీమ్ వాడకండి.",
+    "Pull over if you cannot see the road edge.": "రోడ్డు అంచు కనిపించకపోతే పక్కకు ఆపండి.",
+    "Copy live map link": "లైవ్ మ్యాప్ లింక్ కాపీ చేయండి", "Sync GPS": "GPS నవీకరించండి",
+    "Cancel & start a new trip": "రద్దు చేసి కొత్త ప్రయాణం ప్రారంభించండి",
+    "Trip safety update": "ప్రయాణ భద్రత సమాచారం", "Trip in progress": "ప్రయాణం కొనసాగుతోంది",
+    "Waiting for GPS": "GPS కోసం వేచి ఉంది", "Signal lost, will retry": "సిగ్నల్ లేదు, మళ్లీ ప్రయత్నిస్తుంది",
+    "Keep this page open and the screen on for live tracking.": "లైవ్ ట్రాకింగ్ కోసం ఈ పేజీని తెరిచి, స్క్రీన్ ఆన్‌లో ఉంచండి.",
+    "No location is shared. The server adds 25% time and the alert email says no location was shared.": "స్థానం పంచుకోలేదు. సర్వర్ 25% సమయం జోడిస్తుంది; హెచ్చరిక ఇమెయిల్‌లో స్థానం పంచుకోలేదని చెబుతుంది.",
+    "This sends one urgent email to your contact and does not cancel scheduled alerts.": "ఇది మీ పరిచయ వ్యక్తికి ఒక అత్యవసర ఇమెయిల్ పంపుతుంది. షెడ్యూల్ హెచ్చరికలు రద్దు కావు.",
+    "Send an emergency alert to your contact now?": "ఇప్పుడు మీ పరిచయ వ్యక్తికి అత్యవసర సమాచారం పంపాలా?",
+    "Go back": "వెనక్కి వెళ్లండి", "Updating...": "నవీకరిస్తోంది...", "Reached": "చేరుకున్నారు",
+    "Expected arrival": "అంచనా చేరుకునే సమయం", "Last update:": "చివరి నవీకరణ:",
+    "No location was shared.": "స్థానం పంచుకోలేదు.", "Confirm cancel": "రద్దు నిర్ధారించండి",
+    "Keep trip": "ప్రయాణం కొనసాగించండి", "Destination": "గమ్యం", "Current location": "ప్రస్తుత స్థానం",
+    "Last GPS ping": "చివరి GPS సమాచారం", "Current village / area": "ప్రస్తుత గ్రామం / ప్రాంతం",
+    "Remaining distance": "మిగిలిన దూరం", "Live Guardian Map": "లైవ్ గార్డియన్ మ్యాప్",
+    "Tracking": "ట్రాకింగ్", "Location sharing is off": "స్థాన భాగస్వామ్యం ఆఫ్‌లో ఉంది",
+    "Copied": "కాపీ అయింది",
+    "Dense fog: drive very slowly": "దట్టమైన పొగమంచు: చాలా నెమ్మదిగా నడపండి",
+    "Fog: reduce speed": "పొగమంచు: వేగం తగ్గించండి", "Clear enough": "దృశ్యమానత సరిపోతుంది",
+    "Alert": "హెచ్చరిక", "km left": "కి.మీ. మిగిలింది", "Weather forecast": "వాతావరణ అంచనా",
+    "Visibility dropped to": "దృశ్యమానత తగ్గింది", "Add": "జోడించండి", "minutes?": "నిమిషాలా?",
+    "Add time to your trip safely. Up to 240 minutes total.": "ప్రయాణానికి సమయం జోడించండి. మొత్తం గరిష్ఠం 240 నిమిషాలు.",
+    "New ETA": "కొత్త ETA", "Your contact will not be alerted before": "దీనికి ముందు మీ పరిచయ వ్యక్తికి సమాచారం వెళ్లదు",
+    "Trip was reached": "ప్రయాణం చేరుకున్నதாக గుర్తించబడింది", "This page is read-only and updates every 30 seconds.": "ఈ పేజీ ప్రతి 30 సెకన్లకు నవీకరిస్తుంది.",
+    "Fog likely until about": "పొగమంచు సుమారు ఈ సమయం వరకు ఉండవచ్చు",
+    "No fog forecast in the next 12 hours.": "తదుపరి 12 గంటల్లో పొగమంచు అంచనా లేదు.",
+    "Fog may persist through the next 12 hours.": "తదుపరి 12 గంటల పాటు పొగమంచు ఉండవచ్చు.",
+    "Dense fog": "దట్టమైన పొగమంచు", "Fog": "పొగమంచు", "Clear": "స్పష్టం",
+    "heading to": "వైపు ప్రయాణం", "Forecast unavailable": "వాతావరణ అంచనా అందుబాటులో లేదు",
+    "No extra time.": "అదనపు సమయం లేదు.", "extra time.": "అదనపు సమయం.", "Not available": "అందుబాటులో లేదు",
+  },
+  hi: {
+    "Language": "भाषा", "English": "English", "Telugu": "తెలుగు", "Hindi": "हिन्दी",
+    "Your name": "आपका नाम", "Your email": "आपका ईमेल", "Contact's name": "संपर्क का नाम",
+    "Contact's email": "संपर्क का ईमेल", "Starting village / town (leave blank for auto-GPS)": "शुरुआती गांव / शहर (GPS के लिए खाली छोड़ें)",
+    "Destination village / town": "गंतव्य गांव / शहर", "Travel time (minutes)": "यात्रा का समय (मिनट)",
+    "Share live GPS and track route on map": "लाइव GPS साझा करें और मानचित्र पर यात्रा दिखाएं",
+    "Tell my contact when I arrive": "पहुंचने पर मेरे संपर्क को बताएं",
+    "Demo mode: 1 minute = 1 second (ETA at least 60 s)": "डेमो: 1 मिनट = 1 सेकंड (ETA कम से कम 60 सेकंड)",
+    "Start trip": "यात्रा शुरू करें", "Check fog before I leave": "निकलने से पहले कोहरा देखें",
+    "Checking fog...": "कोहरा देख रहे हैं...", "Pahunch gaye?": "क्या पहुंच गए?",
+    "Expected arrival in": "पहुंचने में बाकी समय", "ETA passed": "ETA बीत गया",
+    "Stopped for fog? Pulled over?": "कोहरे में रुके? गाड़ी किनारे लगाई?",
+    "Emergency": "आपातकाल", "Confirm and send SOS": "पुष्टि करें और SOS भेजें",
+    "I have reached them": "वे पहुंच गए हैं", "I am okay": "मैं ठीक हूं",
+    "I need help": "मुझे मदद चाहिए", "Are you okay?": "क्या आप ठीक हैं?",
+    "Dismiss": "बंद करें", "Weather": "मौसम", "Visibility": "दृश्यता",
+    "Fog conditions": "कोहरे की स्थिति", "Time adjustment": "समय में बदलाव",
+    "Dense fog safety": "घने कोहरे में सुरक्षा", "Use low beam and fog lights.": "लो बीम और फॉग लाइट का उपयोग करें।",
+    "Keep a large gap.": "वाहनों के बीच अधिक दूरी रखें।", "Do not use high beam.": "हाई बीम का उपयोग न करें।",
+    "Pull over if you cannot see the road edge.": "सड़क का किनारा न दिखे तो गाड़ी किनारे लगाएं।",
+    "Copy live map link": "लाइव मानचित्र लिंक कॉपी करें", "Sync GPS": "GPS अपडेट करें",
+    "Cancel & start a new trip": "रद्द करें और नई यात्रा शुरू करें",
+    "Trip safety update": "यात्रा सुरक्षा अपडेट", "Trip in progress": "यात्रा जारी है",
+    "Waiting for GPS": "GPS की प्रतीक्षा", "Signal lost, will retry": "सिग्नल नहीं है, फिर कोशिश करेंगे",
+    "Keep this page open and the screen on for live tracking.": "लाइव ट्रैकिंग के लिए यह पेज खुला और स्क्रीन चालू रखें।",
+    "No location is shared. The server adds 25% time and the alert email says no location was shared.": "स्थान साझा नहीं हुआ। सर्वर 25% समय जोड़ता है और ईमेल में बताएगा कि स्थान साझा नहीं हुआ।",
+    "This sends one urgent email to your contact and does not cancel scheduled alerts.": "यह आपके संपर्क को एक जरूरी ईमेल भेजेगा। तय अलर्ट रद्द नहीं होंगे।",
+    "Send an emergency alert to your contact now?": "क्या अभी अपने संपर्क को आपातकालीन सूचना भेजें?",
+    "Go back": "वापस जाएं", "Updating...": "अपडेट हो रहा है...", "Reached": "पहुंच गए",
+    "Expected arrival": "पहुंचने का अनुमानित समय", "Last update:": "आखिरी अपडेट:",
+    "No location was shared.": "स्थान साझा नहीं हुआ।", "Confirm cancel": "रद्द करने की पुष्टि",
+    "Keep trip": "यात्रा जारी रखें", "Destination": "गंतव्य", "Current location": "वर्तमान स्थान",
+    "Last GPS ping": "आखिरी GPS अपडेट", "Current village / area": "वर्तमान गांव / क्षेत्र",
+    "Remaining distance": "बाकी दूरी", "Live Guardian Map": "लाइव गार्जियन मानचित्र",
+    "Tracking": "ट्रैकिंग", "Location sharing is off": "स्थान साझा करना बंद है",
+    "Copied": "कॉपी हुआ",
+    "Dense fog: drive very slowly": "घना कोहरा: बहुत धीरे चलें",
+    "Fog: reduce speed": "कोहरा: गति कम करें", "Clear enough": "दृश्यता ठीक है",
+    "Alert": "अलर्ट", "km left": "किमी बाकी", "Weather forecast": "मौसम का अनुमान",
+    "Visibility dropped to": "दृश्यता घटकर", "Add": "जोड़ें", "minutes?": "मिनट?",
+    "Add time to your trip safely. Up to 240 minutes total.": "यात्रा के लिए समय जोड़ें। कुल अधिकतम 240 मिनट।",
+    "New ETA": "नया ETA", "Your contact will not be alerted before": "इससे पहले आपके संपर्क को सूचना नहीं मिलेगी",
+    "Trip was reached": "यात्रा पूरी हुई", "This page is read-only and updates every 30 seconds.": "यह पेज हर 30 सेकंड में अपडेट होता है।",
+    "Fog likely until about": "कोहरा लगभग इस समय तक रह सकता है",
+    "No fog forecast in the next 12 hours.": "अगले 12 घंटों में कोहरे का अनुमान नहीं है।",
+    "Fog may persist through the next 12 hours.": "अगले 12 घंटे तक कोहरा रह सकता है।",
+    "Dense fog": "घना कोहरा", "Fog": "कोहरा", "Clear": "साफ",
+    "heading to": "की ओर जा रहे हैं", "Forecast unavailable": "मौसम का अनुमान उपलब्ध नहीं है",
+    "No extra time.": "अतिरिक्त समय नहीं।", "extra time.": "अतिरिक्त समय।", "Not available": "उपलब्ध नहीं",
+  },
+};
+
+function t(lang, text) {
+  return DICT[lang]?.[text] || text;
+}
+
+function fogBand(visibilityM) {
+  if (typeof visibilityM !== "number") return null;
+  return visibilityM < 200 ? 2 : visibilityM < 1000 ? 1 : 0;
+}
+
+function fogLabel(visibilityM, lang = "en") {
+  if (typeof visibilityM !== "number") return "Not available";
+  if (visibilityM < 200) return t(lang, "Dense fog: drive very slowly");
+  if (visibilityM < 1000) return t(lang, "Fog: reduce speed");
+  return t(lang, "Clear enough");
+}
 
 async function call(path, body, method = "POST") {
   const ctl = new AbortController();
@@ -27,20 +147,20 @@ async function call(path, body, method = "POST") {
 }
 
 async function detectCurrentLocation() {
-  const getGps = (highAccuracy, timeout) =>
-    new Promise((res) => {
-      if (!navigator.geolocation) return res(null);
-      navigator.geolocation.getCurrentPosition(
-        (p) => res({ lat: p.coords.latitude, lon: p.coords.longitude, source: "gps" }),
-        () => res(null),
-        { enableHighAccuracy: highAccuracy, timeout, maximumAge: 0 }
-      );
-    });
-  const fast = await getGps(false, 5000);
-  if (fast) return fast;
-  const exact = await getGps(true, 8000);
-  if (exact) return exact;
-  return null;
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({
+        lat: p.coords.latitude,
+        lon: p.coords.longitude,
+        accuracy: p.coords.accuracy,
+        timestamp: p.timestamp || Date.now(),
+        source: "gps",
+      }),
+      (e) => resolve(e.code === 1 ? { permissionDenied: true } : null),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
+    );
+  });
 }
 
 async function geocodeDestination(place) {
@@ -144,10 +264,10 @@ function LiveMap({ lat, lon, destLat, destLon, trail = [], label, destLabel }) {
       }).addTo(lg);
 
       const personIcon = window.L.divIcon({
-        className: "",
-        html: '<div style="width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">ÃƒÂ°Ã…Â¸Ã…Â¡Ã‚Â¶</div>',
-        iconSize: new Array(32, 32),
-        iconAnchor: new Array(16, 16),
+        className: "pg-marker-icon",
+        html: '<div class="pg-marker pg-marker-start">Start</div>',
+        iconSize: new Array(78, 78),
+        iconAnchor: new Array(39, 39),
       });
 
       window.L.marker([lat, lon], { icon: personIcon })
@@ -159,10 +279,10 @@ function LiveMap({ lat, lon, destLat, destLon, trail = [], label, destLabel }) {
 
     if (hasDest) {
       const destIcon = window.L.divIcon({
-        className: "",
-        html: '<div style="width:30px;height:30px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">ÃƒÂ°Ã…Â¸Ã‚ÂÃ‚Â</div>',
-        iconSize: new Array(32, 32),
-        iconAnchor: new Array(16, 16),
+        className: "pg-marker-icon",
+        html: '<div class="pg-marker pg-marker-destination">Destination</div>',
+        iconSize: new Array(78, 78),
+        iconAnchor: new Array(39, 39),
       });
       window.L.marker([destLat, destLon], { icon: destIcon })
         .addTo(lg)
@@ -178,30 +298,134 @@ function LiveMap({ lat, lon, destLat, destLon, trail = [], label, destLabel }) {
   }, [lat, lon, destLat, destLon, trail, label, destLabel]);
 
   if (lat == null && destLat == null) return h("p", { className: "hint" }, "Waiting for GPS signal...");
-  return h("div", { ref: boxRef, style: { height: 280, width: "100%", borderRadius: 12, margin: "14px 0", zIndex: 0 } });
+  return h("div", { ref: boxRef, className: "map", role: "region", "aria-label": "Live route map" });
 }
 
 function Form({ onStart }) {
-  const [f, setF] = useState({ name: "", travellerEmail: "", contactEmail: "", startPlace: "", destination: "", minutes: "", share: true, demo: false });
+  const [f, setF] = useState(() => {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(CONTACT_KEY) || "{}"); } catch {}
+    return {
+      name: "", travellerEmail: "", contactName: saved.contactName || "", contactEmail: saved.contactEmail || "",
+      startPlace: "", destination: "", minutes: "", share: true, demo: false, notifyContactOnArrival: false,
+    };
+  });
+  const [lang, setLang] = useState(() => {
+    const saved = localStorage.getItem(LANG_KEY);
+    return ["en", "te", "hi"].includes(saved) ? saved : "en";
+  });
   const [busy, setBusy] = useState(false);
   const [statusText, setStatusText] = useState("");
   const [err, setErr] = useState("");
+  const [autoLocationStatus, setAutoLocationStatus] = useState("Finding a start location...");
+  const [autoLocation, setAutoLocation] = useState(null);
+  const [fogForecast, setFogForecast] = useState(null);
+  const [fogForecastBusy, setFogForecastBusy] = useState(false);
+  const initialLocationRef = useRef(null);
+  const startPlaceEditedRef = useRef(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  function changeLanguage(e) {
+    setLang(e.target.value);
+    localStorage.setItem(LANG_KEY, e.target.value);
+  }
+  function forgetContactDetails() {
+    localStorage.removeItem(CONTACT_KEY);
+    setF((current) => ({ ...current, contactName: "", contactEmail: "" }));
+  }
+
+  useEffect(() => {
+    let active = true;
+    initialLocationRef.current = detectCurrentLocation().then(async (result) => {
+      const position = result?.permissionDenied ? null : result;
+      return {
+        position,
+        permissionDenied: !!result?.permissionDenied,
+        place: position ? await reverseGeocode(position.lat, position.lon) : null,
+      };
+    });
+    initialLocationRef.current.then(({ position, place, permissionDenied }) => {
+      if (!active) return;
+      setAutoLocation({ position, place, permissionDenied });
+      if (position) {
+        setF((current) => current.startPlace.trim()
+          ? current
+          : { ...current, startPlace: place || `${position.lat.toFixed(5)}, ${position.lon.toFixed(5)}` });
+        setAutoLocationStatus("Starting point filled from GPS. You can edit it.");
+      } else if (permissionDenied) {
+        setAutoLocationStatus("Location permission denied. Re-enable location for this site in your browser settings. The trip can still start without location.");
+      } else {
+        setAutoLocationStatus("GPS unavailable. The trip can still start without location. Enter a starting point manually if needed.");
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  function setStartPlace(e) {
+    startPlaceEditedRef.current = true;
+    setF({ ...f, startPlace: e.target.value });
+  }
+
+  async function checkFogBeforeLeave() {
+    if (!f.share) {
+      setErr("Enable location sharing to check fog near you.");
+      return;
+    }
+    setErr("");
+    setFogForecastBusy(true);
+    try {
+      const position = autoLocation?.position || await detectCurrentLocation();
+      if (!position || position.permissionDenied) throw new Error("GPS unavailable. Allow location for this site and try again.");
+      const query = new URLSearchParams({
+        latitude: String(position.lat),
+        longitude: String(position.lon),
+        hourly: "visibility",
+        forecast_days: "2",
+        timezone: "auto",
+      });
+      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
+      if (!response.ok) throw new Error(`Forecast unavailable (${response.status}).`);
+      const result = await response.json();
+      const now = Date.now();
+      const hours = result.hourly.time.map((time, index) => ({
+        time,
+        visibilityM: result.hourly.visibility[index],
+      })).filter((hour) => Date.parse(hour.time) >= now).slice(0, 12);
+      if (!hours.length) throw new Error("No hourly visibility forecast is available.");
+      const firstFog = hours.findIndex((hour) => fogBand(hour.visibilityM) > 0);
+      const firstClear = firstFog >= 0
+        ? hours.findIndex((hour, index) => index > firstFog && fogBand(hour.visibilityM) === 0)
+        : -1;
+      const fogUntil = firstClear > firstFog
+        ? new Date(hours[firstClear].time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : null;
+      setFogForecast({ hours, fogUntil, fogExpected: firstFog >= 0 });
+    } catch (e) {
+      setFogForecast(null);
+      setErr(e.message || "Unable to check fog right now.");
+    } finally {
+      setFogForecastBusy(false);
+    }
+  }
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr("");
     try {
       setStatusText("Detecting village/town names & live GPS...");
-      const [gpsPos, startGeo, destGeo] = await Promise.all([
-        f.share ? detectCurrentLocation() : Promise.resolve(null),
-        f.startPlace.trim() ? geocodeDestination(f.startPlace.trim()) : Promise.resolve(null),
+      const locationResult = f.share ? autoLocation : null;
+      const [startGeo, destGeo] = await Promise.all([
+        f.share && startPlaceEditedRef.current && f.startPlace.trim()
+          ? geocodeDestination(f.startPlace.trim())
+          : Promise.resolve(null),
         geocodeDestination(f.destination),
       ]);
-      const pos = startGeo ? { lat: startGeo.destLat, lon: startGeo.destLon, source: "manual-place" } : gpsPos;
-      if (f.share && !pos) {
-        throw new Error("Could not detect GPS on this PC. Enter your Starting village/town below (e.g. Agiripalle) or enable browser GPS.");
-      }
-      const currentPlaceName = startGeo?.resolvedName || (pos ? await reverseGeocode(pos.lat, pos.lon) : null);
+      const gpsPos = locationResult?.position || null;
+      const pos = f.share
+        ? (startGeo ? { ...(gpsPos || {}), lat: startGeo.destLat, lon: startGeo.destLon, source: "manual-place" } : gpsPos)
+        : null;
+      const currentPlaceName = startGeo?.resolvedName || (pos ? locationResult?.place || `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}` : null);
       const payload = {
         name: f.name,
         travellerEmail: f.travellerEmail,
@@ -209,6 +433,8 @@ function Form({ onStart }) {
         destination: f.destination,
         travelMinutes: Number(f.minutes),
         demo: f.demo,
+        notifyContactOnArrival: f.notifyContactOnArrival,
+        lang,
         ...(pos ? { lat: pos.lat, lon: pos.lon } : {}),
         ...(destGeo ? { destLat: destGeo.destLat, destLon: destGeo.destLon } : {}),
       };
@@ -216,17 +442,29 @@ function Form({ onStart }) {
       const trip = {
         ...d,
         name: f.name,
+        lang,
         destination: f.destination,
-        currentPlace: currentPlaceName || "Detected location",
+        currentPlace: currentPlaceName || (pos ? "Detected location" : "Not sharing"),
         resolvedDestination: destGeo?.resolvedName || f.destination,
         shared: !!pos,
         locSource: pos?.source || "none",
         lat: pos?.lat ?? null,
         lon: pos?.lon ?? null,
+        accuracy: pos?.accuracy ?? null,
+        latestFix: pos ? { lat: pos.lat, lon: pos.lon, accuracy: pos.accuracy, timestamp: pos.timestamp || Date.now() } : null,
+        lastSentLat: pos?.lat ?? null,
+        lastSentLon: pos?.lon ?? null,
+        lastLocationAt: d.lastLocationAt || null,
+        trackingStartedAt: Date.now(),
+        pendingLocation: false,
+        startVisibilityM: d.weather?.visibilityM ?? null,
+        permissionDeniedAtStart: !!(f.share && locationResult?.permissionDenied && !pos),
         destLat: destGeo?.destLat ?? null,
         destLon: destGeo?.destLon ?? null,
         trail: pos ? [[pos.lat, pos.lon, Math.floor(Date.now() / 1000)]] : [],
       };
+      localStorage.setItem(CONTACT_KEY, JSON.stringify({ contactName: f.contactName.trim(), contactEmail: f.contactEmail.trim() }));
+      localStorage.setItem(LANG_KEY, lang);
       localStorage.setItem(KEY, JSON.stringify(trip));
       onStart(trip);
     } catch (e) { setErr(e.message); } finally { setBusy(false); setStatusText(""); }
@@ -235,18 +473,55 @@ function Form({ onStart }) {
   return h(
     "form",
     { onSubmit: submit },
-    h("h1", null, "Pahunch gaye?"),
-    h("p", { className: "lede" }, "Auto-tracks your live journey to any village or town in winter fog. Alerts your trusted contact if you don't arrive on time."),
-    h("label", null, "Your name", h("input", { required: true, maxLength: 80, value: f.name, onChange: set("name"), autoComplete: "name" })),
-    h("label", null, "Your email", h("input", { required: true, type: "email", value: f.travellerEmail, onChange: set("travellerEmail"), autoComplete: "email" })),
-    h("label", null, "Contact's email", h("input", { required: true, type: "email", value: f.contactEmail, onChange: set("contactEmail") })),
-    h("label", null, "Starting village / town (leave blank for auto-GPS)", h("input", { maxLength: 120, placeholder: "Auto-detect GPS (or type e.g. Agiripalle)", value: f.startPlace, onChange: set("startPlace") })),
-    h("label", null, "Destination village / town", h("input", { required: true, maxLength: 120, placeholder: "e.g. Nuzvid, Hanuman Junction...", value: f.destination, onChange: set("destination") })),
-    h("label", null, "Travel time (minutes)", h("input", { required: true, type: "number", inputMode: "numeric", min: "1", max: "1440", step: "1", value: f.minutes, onChange: set("minutes") })),
-    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.share, onChange: set("share") }), h("span", null, "Share live GPS and track route on map")),
-    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.demo, onChange: set("demo") }), h("span", null, "Demo mode: 1 minute = 1 second (ETA at least 60 s)")),
+    h("label", { className: "language-select" }, t(lang, "Language"),
+      h("select", { value: lang, onChange: changeLanguage },
+        h("option", { value: "en" }, t(lang, "English")),
+        h("option", { value: "te" }, t(lang, "Telugu")),
+        h("option", { value: "hi" }, t(lang, "Hindi"))
+      )
+    ),
+    h("h1", null, t(lang, "Pahunch gaye?")),
+    h("p", { className: "lede" }, lang === "en"
+      ? "Auto-tracks your live journey to any village or town in winter fog. Alerts your trusted contact if you don't arrive on time."
+      : lang === "te"
+        ? "పొగమంచులో మీ ప్రయాణాన్ని చూపిస్తుంది. సమయానికి చేరుకోకపోతే మీ పరిచయ వ్యక్తికి సమాచారం పంపుతుంది."
+        : "कोहरे में आपकी यात्रा दिखाता है। समय पर न पहुंचने पर आपके संपर्क को सूचना भेजता है।"),
+    h("label", null, t(lang, "Your name"), h("input", { required: true, maxLength: 80, value: f.name, onChange: set("name"), autoComplete: "name" })),
+    h("label", null, t(lang, "Your email"), h("input", { required: true, type: "email", value: f.travellerEmail, onChange: set("travellerEmail"), autoComplete: "email" })),
+    h("label", null, t(lang, "Contact's name"), h("input", { maxLength: 80, value: f.contactName, onChange: set("contactName"), autoComplete: "name" })),
+    h("label", null, t(lang, "Contact's email"), h("input", { required: true, type: "email", value: f.contactEmail, onChange: set("contactEmail"), autoComplete: "email" })),
+    h("button", { type: "button", className: "text-button forget-details", onClick: forgetContactDetails }, "Forget saved details"),
+    h("label", null, t(lang, "Starting village / town (leave blank for auto-GPS)"), h("input", { maxLength: 120, placeholder: "Auto-detect GPS (or type e.g. Agiripalle)", value: f.startPlace, onChange: setStartPlace })),
+    h("p", { className: "hint", role: "status" }, autoLocationStatus),
+    h("label", null, t(lang, "Destination village / town"), h("input", { required: true, maxLength: 120, placeholder: "e.g. Nuzvid, Hanuman Junction...", value: f.destination, onChange: set("destination") })),
+    h("label", null, t(lang, "Travel time (minutes)"), h("input", { required: true, type: "number", inputMode: "numeric", min: "1", max: "1440", step: "1", value: f.minutes, onChange: set("minutes") })),
+    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.share, onChange: set("share") }), h("span", null, t(lang, "Share live GPS and track route on map"))),
+    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.notifyContactOnArrival, onChange: set("notifyContactOnArrival") }), h("span", null, t(lang, "Tell my contact when I arrive"))),
+    h("button", { type: "button", className: "text-button fog-check", onClick: checkFogBeforeLeave, disabled: fogForecastBusy }, t(lang, fogForecastBusy ? "Checking fog..." : "Check fog before I leave")),
+    fogForecast && h("section", { className: "forecast-card", "aria-label": "Fog forecast for the next 12 hours" },
+      h("div", { className: "forecast-bars" }, fogForecast.hours.map((hour) => {
+        const band = fogBand(hour.visibilityM);
+        return h("div", {
+          key: hour.time,
+          className: `forecast-bar fog-band-${band}`,
+          title: `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${hour.visibilityM} m`,
+          "aria-label": `${new Date(hour.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${fogLabel(hour.visibilityM, lang)}`,
+        });
+      })),
+      h("div", { className: "forecast-legend" },
+        h("span", null, t(lang, "Dense fog")),
+        h("span", null, t(lang, "Fog")),
+        h("span", null, t(lang, "Clear"))
+      ),
+      h("p", null, fogForecast.fogUntil
+        ? `${t(lang, "Fog likely until about")} ${fogForecast.fogUntil}.`
+        : fogForecast.fogExpected
+          ? t(lang, "Fog may persist through the next 12 hours.")
+          : t(lang, "No fog forecast in the next 12 hours."))
+    ),
+    h("label", { className: "check" }, h("input", { type: "checkbox", checked: f.demo, onChange: set("demo") }), h("span", null, t(lang, "Demo mode: 1 minute = 1 second (ETA at least 60 s)"))),
     err && h("p", { className: "err", role: "alert" }, err),
-    h("button", { className: "go", disabled: busy }, busy ? (statusText || "Starting...") : "Start trip")
+    h("button", { className: "go", disabled: busy }, busy ? (statusText || "Starting...") : t(lang, "Start trip"))
   );
 }
 
@@ -255,98 +530,469 @@ function Trip({ trip, setTrip, onDone }) {
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const ref = useRef(trip); ref.current = trip;
-  const lastSentRef = useRef(0);
-
-  const save = (t) => { setTrip(t); localStorage.setItem(KEY, JSON.stringify(t)); };
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [extensionBusy, setExtensionBusy] = useState(false);
+  const [extensionMessage, setExtensionMessage] = useState("");
+  const [emergencyConfirm, setEmergencyConfirm] = useState(false);
+  const [sosBusy, setSosBusy] = useState(false);
+  const [sosSent, setSosSent] = useState(Boolean(trip.sosSentAt));
+  const [okayPrompt, setOkayPrompt] = useState(false);
+  const sosSentRef = useRef(Boolean(trip.sosSentAt));
+  const sosBusyRef = useRef(false);
+  const okayPromptRef = useRef(false);
+  const [trackingState, setTrackingState] = useState(
+    trip.permissionDeniedAtStart ? "permission-denied" : (trip.shared ? "tracking" : "off")
+  );
+  const ref = useRef(trip);
+  ref.current = trip;
+  const initialSentAt = Date.parse(trip.lastLocationAt || "");
+  const lastSentAtRef = useRef(Number.isFinite(initialSentAt) ? initialSentAt : 0);
+  const lastAttemptStartedAtRef = useRef(0);
+  const lastSentPositionRef = useRef(
+    trip.lastSentLat != null && trip.lastSentLon != null
+      ? { lat: trip.lastSentLat, lon: trip.lastSentLon }
+      : (trip.lastLocationAt && trip.lat != null && trip.lon != null ? { lat: trip.lat, lon: trip.lon } : null)
+  );
+  const latestFixRef = useRef(trip.latestFix || (
+    trip.lat != null && trip.lon != null
+      ? { lat: trip.lat, lon: trip.lon, accuracy: trip.accuracy ?? null, timestamp: Date.now() }
+      : null
+  ));
+  const pendingPositionRef = useRef(
+    trip.pendingLocation && latestFixRef.current ? latestFixRef.current : null
+  );
+  const sendingRef = useRef(false);
+  const retryImmediatelyRef = useRef(false);
+  const activeRef = useRef(true);
+  const watchIdRef = useRef(null);
+  const retryTimerRef = useRef(null);
+  const retryAttemptRef = useRef(0);
+  const copyTimerRef = useRef(null);
+  const wakeLockRef = useRef(null);
+  const stationaryAnchorRef = useRef(latestFixRef.current);
+  const stationarySinceRef = useRef(Date.now());
+  const noResponseTimerRef = useRef(null);
+  const stationaryLimitMs = trip.demo ? 10000 : 10 * 60 * 1000;
+  const responseLimitMs = trip.demo ? 5000 : 5 * 60 * 1000;
   const trackUrl = `${window.location.origin}/?track=${trip.tripId}`;
 
-  async function sendCoords(lat, lon) {
+  const save = (nextTrip) => {
+    ref.current = nextTrip;
+    setTrip(nextTrip);
+    localStorage.setItem(KEY, JSON.stringify(nextTrip));
+  };
+
+  function clearRetryTimer() {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }
+
+  function stopWatch() {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }
+
+  function clearNoResponseTimer() {
+    if (noResponseTimerRef.current !== null) {
+      clearTimeout(noResponseTimerRef.current);
+      noResponseTimerRef.current = null;
+    }
+  }
+
+  function resetStationaryTimer(fix = latestFixRef.current) {
+    stationaryAnchorRef.current = fix;
+    stationarySinceRef.current = Date.now();
+    clearNoResponseTimer();
+    okayPromptRef.current = false;
+    setOkayPrompt(false);
+  }
+
+  function notePositionForSafety(fix) {
+    const anchor = stationaryAnchorRef.current;
+    if (!anchor) {
+      stationaryAnchorRef.current = fix;
+      stationarySinceRef.current = Date.now();
+      return;
+    }
+    const movedMeters = (distanceKm(anchor.lat, anchor.lon, fix.lat, fix.lon) || 0) * 1000;
+    if (movedMeters >= 30) resetStationaryTimer(fix);
+  }
+
+  function scheduleRetry() {
+    if (!activeRef.current || retryTimerRef.current !== null) return;
+    const delays = [10000, 30000, 60000, 120000];
+    const delay = delays[Math.min(retryAttemptRef.current, delays.length - 1)];
+    retryAttemptRef.current += 1;
+    setTrackingState("signal-lost");
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      flushPending();
+    }, delay);
+  }
+
+  async function flushPending() {
+    if (!activeRef.current || sendingRef.current || !pendingPositionRef.current) return;
+    clearRetryTimer();
+    const position = pendingPositionRef.current;
+    pendingPositionRef.current = null;
+    sendingRef.current = true;
+    lastAttemptStartedAtRef.current = Date.now();
+    let succeeded = false;
     try {
-      const [d, placeName] = await Promise.all([
-        call(`/trips/${ref.current.tripId}/location`, { lat, lon }),
-        reverseGeocode(lat, lon),
-      ]);
-      const nextTrail = [...(ref.current.trail || []), [lat, lon, Math.floor(Date.now() / 1000)]];
+      const d = await call(`/trips/${ref.current.tripId}/location`, { lat: position.lat, lon: position.lon });
+      if (!activeRef.current) return;
+      const sentAt = d.lastLocationAt || new Date().toISOString();
+      const parsedSentAt = Date.parse(sentAt);
+      lastSentAtRef.current = Number.isFinite(parsedSentAt) ? parsedSentAt : Date.now();
+      lastSentPositionRef.current = { lat: position.lat, lon: position.lon };
+      retryAttemptRef.current = 0;
+      setTrackingState("tracking");
+      setErr("");
+      succeeded = true;
       save({
         ...ref.current,
-        weather: d.weather,
-        lastLocationAt: d.lastLocationAt,
-        lat,
-        lon,
-        currentPlace: placeName || ref.current.currentPlace,
-        trail: nextTrail,
+        weather: d.weather ?? ref.current.weather,
+        lastLocationAt: sentAt,
+        lastSentLat: position.lat,
+        lastSentLon: position.lon,
+        pendingLocation: Boolean(pendingPositionRef.current),
       });
-      lastSentRef.current = Date.now();
-      setErr("");
     } catch (e) {
-      if (e.status === 404 || e.status === 409) { localStorage.removeItem(KEY); onDone("This trip is no longer active."); }
-      else setErr(e.message);
+      if (!activeRef.current) return;
+      if (e.status === 404 || e.status === 409) {
+        activeRef.current = false;
+        stopWatch();
+        clearRetryTimer();
+        pendingPositionRef.current = null;
+        localStorage.removeItem(KEY);
+        onDone("Trip is no longer active");
+        return;
+      }
+      const newestFix = latestFixRef.current;
+      const newestFixIsAccurate = newestFix?.accuracy == null
+        || newestFix.accuracy <= 2000
+        || !lastSentAtRef.current
+        || Date.now() - lastSentAtRef.current > 10 * 60 * 1000;
+      pendingPositionRef.current = newestFixIsAccurate && newestFix ? newestFix : position;
+      save({ ...ref.current, pendingLocation: true });
+      setErr(`Location update failed: ${e.message}`);
+      scheduleRetry();
+    } finally {
+      sendingRef.current = false;
+      const retryImmediately = retryImmediatelyRef.current && pendingPositionRef.current;
+      retryImmediatelyRef.current = false;
+      if (activeRef.current && (retryImmediately || (succeeded && pendingPositionRef.current))) {
+        clearRetryTimer();
+        flushPending();
+      }
     }
+  }
+
+  function queuePositionIfNeeded(fix, forceSend = false) {
+    if (!trip.shared || !fix) return;
+    const sentAt = lastSentAtRef.current;
+    const intervalBase = sendingRef.current ? lastAttemptStartedAtRef.current : sentAt;
+    const staleSend = !sentAt || Date.now() - sentAt > 10 * 60 * 1000;
+    if (fix.accuracy != null && fix.accuracy > 2000 && !staleSend) return;
+
+    if (pendingPositionRef.current) {
+      if (fix.timestamp > pendingPositionRef.current.timestamp) {
+        pendingPositionRef.current = fix;
+        save({ ...ref.current, pendingLocation: true });
+      }
+      if (!sendingRef.current && retryTimerRef.current === null) flushPending();
+      return;
+    }
+    const interval = trip.demo ? 10000 : 5 * 60 * 1000;
+    const distanceThreshold = trip.demo ? 20 : 500;
+    const movedMeters = lastSentPositionRef.current
+      ? (distanceKm(lastSentPositionRef.current.lat, lastSentPositionRef.current.lon, fix.lat, fix.lon) || 0) * 1000
+      : Infinity;
+    if (forceSend || !intervalBase || Date.now() - intervalBase >= interval || movedMeters > distanceThreshold) {
+      pendingPositionRef.current = fix;
+      save({ ...ref.current, pendingLocation: true });
+      if (retryTimerRef.current === null) flushPending();
+    }
+  }
+
+  function acceptPosition(position, forceSend = false) {
+    if (!activeRef.current || !position) return;
+    const fix = {
+      lat: position.lat,
+      lon: position.lon,
+      accuracy: position.accuracy ?? null,
+      timestamp: position.timestamp || Date.now(),
+    };
+    latestFixRef.current = fix;
+    notePositionForSafety(fix);
+    const trail = [...(ref.current.trail || []), [fix.lat, fix.lon, Math.floor(fix.timestamp / 1000)]].slice(-500);
+    save({
+      ...ref.current,
+      lat: fix.lat,
+      lon: fix.lon,
+      accuracy: fix.accuracy,
+      latestFix: fix,
+      pendingLocation: Boolean(pendingPositionRef.current),
+      trail,
+    });
+    if (trip.shared && !pendingPositionRef.current && retryTimerRef.current === null) setTrackingState("tracking");
+    queuePositionIfNeeded(fix, forceSend);
   }
 
   async function manualPing() {
     const pos = await detectCurrentLocation();
-    if (!pos) { setErr("Unable to read hardware GPS on this PC."); return; }
-    await sendCoords(pos.lat, pos.lon);
+    if (!pos || pos.permissionDenied) {
+      if (pos?.permissionDenied) setTrackingState("permission-denied");
+      setErr("Unable to read GPS. Check this site's location permission and try again.");
+      return;
+    }
+    acceptPosition(pos, true);
+  }
+
+  async function sendSos(reason) {
+    if (sosSentRef.current || sosBusyRef.current) return;
+    sosBusyRef.current = true;
+    setSosBusy(true);
+    setErr("");
+    try {
+      const result = await call(`/trips/${trip.tripId}/sos`, { reason });
+      sosSentRef.current = true;
+      setSosSent(true);
+      save({ ...ref.current, sosSentAt: Date.now() });
+      setEmergencyConfirm(false);
+      setOkayPrompt(false);
+      clearNoResponseTimer();
+      setExtensionMessage(result.sent === false ? "An emergency alert was already sent." : "Emergency alert sent to your contact.");
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      sosBusyRef.current = false;
+      setSosBusy(false);
+    }
+  }
+
+  function respondOkay() {
+    resetStationaryTimer(latestFixRef.current);
+  }
+
+  async function extendTrip(minutes, dismissBand = null) {
+    setExtensionBusy(true);
+    setErr("");
+    setExtensionMessage("");
+    try {
+      const result = await call(`/trips/${trip.tripId}/extend`, { minutes });
+      const next = {
+        ...ref.current,
+        etaIso: result.etaIso,
+        contactAlertIso: result.contactAlertIso,
+        extendedMinutes: result.extendedMinutes ?? ((ref.current.extendedMinutes || 0) + minutes),
+        dismissedFogBands: dismissBand == null
+          ? (ref.current.dismissedFogBands || [])
+          : [...new Set([...(ref.current.dismissedFogBands || []), dismissBand])],
+      };
+      save(next);
+      setExtensionMessage(`New ETA ${new Date(result.etaIso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Your contact will not be alerted before ${new Date(result.contactAlertIso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setExtensionBusy(false);
+    }
+  }
+
+  function dismissFogPrompt(band) {
+    save({
+      ...ref.current,
+      dismissedFogBands: [...new Set([...(ref.current.dismissedFogBands || []), band])],
+    });
   }
 
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    let watchId = null;
-
-    if (trip.shared && navigator.geolocation) {
-      watchId = navigator.geolocation.watchPosition(
-        (p) => {
-          const { latitude: lat, longitude: lon } = p.coords;
-          save({ ...ref.current, lat, lon });
-          if (Date.now() - lastSentRef.current >= 15000) {
-            sendCoords(lat, lon);
+    const tick = setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (!sendingRef.current && latestFixRef.current) queuePositionIfNeeded(latestFixRef.current);
+      if (trip.shared && !sosSentRef.current && Date.parse(ref.current.etaIso) > currentTime && latestFixRef.current) {
+        if (!stationaryAnchorRef.current) {
+          stationaryAnchorRef.current = latestFixRef.current;
+          stationarySinceRef.current = currentTime;
+        }
+        if (!okayPromptRef.current && currentTime - stationarySinceRef.current >= stationaryLimitMs) {
+          okayPromptRef.current = true;
+          setOkayPrompt(true);
+          if (noResponseTimerRef.current === null) {
+            noResponseTimerRef.current = setTimeout(() => {
+              noResponseTimerRef.current = null;
+              sendSos("no_response");
+            }, responseLimitMs);
           }
+        }
+      } else if (Date.parse(ref.current.etaIso) <= currentTime) {
+        clearNoResponseTimer();
+        okayPromptRef.current = false;
+        setOkayPrompt(false);
+      }
+    }, 1000);
+    if (trip.shared && navigator.geolocation) {
+      if (!latestFixRef.current) setTrackingState("waiting");
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (p) => acceptPosition({
+          lat: p.coords.latitude,
+          lon: p.coords.longitude,
+          accuracy: p.coords.accuracy,
+          timestamp: p.timestamp || Date.now(),
+        }),
+        (e) => {
+          if (e.code === 1) setTrackingState("permission-denied");
+          else setTrackingState("signal-lost");
         },
-        () => {},
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+        { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
       );
     }
 
-    let lock;
-    const hold = async () => { try { lock = await navigator.wakeLock?.request("screen"); } catch {} };
-    const vis = () => document.visibilityState === "visible" && hold();
-    hold(); document.addEventListener("visibilitychange", vis);
+    const hold = async () => {
+      if (!navigator.wakeLock || document.visibilityState !== "visible") return;
+      if (wakeLockRef.current && !wakeLockRef.current.released) return;
+      try {
+        wakeLockRef.current = await navigator.wakeLock.request("screen");
+      } catch {
+        wakeLockRef.current = null;
+      }
+    };
+    const retryPending = () => {
+      if (sendingRef.current) {
+        retryImmediatelyRef.current = true;
+        return;
+      }
+      if (pendingPositionRef.current) {
+        clearRetryTimer();
+        flushPending();
+      }
+    };
+    const visibilityChanged = () => {
+      if (document.visibilityState === "visible") {
+        hold();
+        retryPending();
+      }
+    };
+    const cameOnline = () => retryPending();
+    hold();
+    if (trip.pendingLocation && pendingPositionRef.current) flushPending();
+    window.addEventListener("online", cameOnline);
+    document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
+      activeRef.current = false;
       clearInterval(tick);
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      document.removeEventListener("visibilitychange", vis);
-      lock?.release?.();
+      stopWatch();
+      clearRetryTimer();
+      clearNoResponseTimer();
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      window.removeEventListener("online", cameOnline);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      wakeLockRef.current?.release?.();
     };
   }, []);
 
   async function reached() {
     setBusy(true); setErr("");
-    try { await call(`/trips/${trip.tripId}/reached`); localStorage.removeItem(KEY); onDone("Glad you made it. Pending alerts are cancelled."); }
-    catch (e) { setErr(e.message); setBusy(false); }
+    try {
+      await call(`/trips/${trip.tripId}/reached`);
+      activeRef.current = false;
+      stopWatch();
+      clearRetryTimer();
+      clearNoResponseTimer();
+      pendingPositionRef.current = null;
+      localStorage.removeItem(KEY);
+      onDone("Glad you made it. Pending alerts are cancelled.");
+    } catch (e) {
+      if (e.status === 404 || e.status === 409) {
+        activeRef.current = false;
+        stopWatch();
+        clearRetryTimer();
+        clearNoResponseTimer();
+        pendingPositionRef.current = null;
+        localStorage.removeItem(KEY);
+        onDone("Trip is no longer active");
+        return;
+      }
+      setErr(e.message);
+      setBusy(false);
+    }
   }
 
-  function copyLink() {
-    navigator.clipboard?.writeText(trackUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  async function copyLink() {
+    const fix = latestFixRef.current;
+    if (!fix) {
+      setErr("No GPS location is available to share yet.");
+      return;
+    }
+    const url = `https://www.google.com/maps?q=${fix.lat},${fix.lon}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Pahunch Gaye live location", url });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error("Sharing is unavailable in this browser.");
+      }
+      setCopied(true);
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      if (e.name !== "AbortError") setErr(e.message || "Unable to share the live map link.");
+    }
   }
 
+  function cancelTrip() {
+    activeRef.current = false;
+    stopWatch();
+    clearRetryTimer();
+    clearNoResponseTimer();
+    pendingPositionRef.current = null;
+    localStorage.removeItem(KEY);
+    onDone("");
+  }
+
+  const lang = trip.lang || "en";
   const left = Date.parse(trip.etaIso) - now;
   const dist = distanceKm(trip.lat, trip.lon, trip.destLat, trip.destLon);
   const w = trip.weather;
+  const currentFogBand = fogBand(w?.visibilityM);
+  const startFogBand = fogBand(trip.startVisibilityM ?? trip.weather?.visibilityM);
+  const dismissedFogBands = trip.dismissedFogBands || [];
+  const showFogPrompt = currentFogBand != null && startFogBand != null
+    && currentFogBand > startFogBand && !dismissedFogBands.includes(currentFogBand);
+  const fogPromptMinutes = showFogPrompt
+    ? Math.min(120, Math.max(5, Math.ceil((Math.max(0, left) / 60000) * (currentFogBand === 2 ? 0.5 : 0.25) / 5) * 5))
+    : 0;
+  const currentFix = latestFixRef.current;
+  const sentLabel = lastSentAtRef.current
+    ? new Date(lastSentAtRef.current).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "Never";
+  const accuracyLabel = currentFix?.accuracy != null ? `${Math.round(currentFix.accuracy)} m` : "Unknown";
+  const startedAt = typeof trip.trackingStartedAt === "number"
+    ? trip.trackingStartedAt
+    : Date.parse(trip.trackingStartedAt || "");
+  const lastSuccessfulSend = lastSentAtRef.current || startedAt;
+  const showTrackingWarning = trip.shared && Number.isFinite(lastSuccessfulSend) && now - lastSuccessfulSend > 20 * 60 * 1000;
 
   return h(
     "section",
     null,
-    h("p", { className: "lede" }, trip.name, ", heading to ", h("b", null, trip.resolvedDestination || trip.destination)),
+    h("p", { className: "lede" }, trip.name, `, ${t(lang, "heading to")} `, h("b", null, trip.resolvedDestination || trip.destination)),
     h(
       "div",
       { className: "clock" + (left <= 0 ? " late" : ""), "aria-live": "off" },
-      h("small", null, left > 0 ? "Expected arrival in" : "ETA passed"),
+      h("small", null, t(lang, left > 0 ? "Expected arrival in" : "ETA passed")),
       h("strong", null, left > 0 ? mmss(left) : "00:00"),
-      h("small", null, `ETA ${clock(trip.etaIso)} Ãƒâ€šÃ‚Â· alert ${clock(trip.contactAlertIso)}${dist != null ? ` Ãƒâ€šÃ‚Â· ${dist.toFixed(1)} km left` : ""}`)
+      h("div", { className: "eta-details" },
+        h("span", { className: "chip" }, `ETA ${clock(trip.etaIso)}`),
+        h("span", { className: "chip" }, `Alert ${clock(trip.contactAlertIso)}`),
+        dist != null && h("span", { className: "chip" }, `${dist.toFixed(1)} km left`)
+      )
     ),
     dist != null && dist <= 0.2 && h("p", { className: "ok", role: "status" }, `You are within 200 m of ${trip.destination}! Tap below to check in.`),
     h(LiveMap, {
@@ -355,32 +1001,123 @@ function Trip({ trip, setTrip, onDone }) {
       destLat: trip.destLat,
       destLon: trip.destLon,
       trail: trip.trail,
-      label: `${trip.name} ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â near ${trip.currentPlace || "current location"}`,
+      label: `${trip.name} - near ${trip.currentPlace || "current location"}`,
       destLabel: trip.resolvedDestination || trip.destination,
     }),
+    h("div", { className: "tracking-panel", "aria-live": "polite" },
+      h("p", { className: "tracking-line" }, trip.shared
+        ? `${t(lang, "Tracking")}: on | Last sent ${sentLabel} | Accuracy ${accuracyLabel}`
+        : `${t(lang, "Tracking")}: off | ${t(lang, "Location sharing is off")}`),
+        trackingState === "waiting" && h("p", { className: "tracking-state" }, t(lang, "Waiting for GPS")),
+        trackingState === "signal-lost" && h("p", { className: "tracking-state" }, t(lang, "Signal lost, will retry")),
+      trackingState === "permission-denied" && h("div", { className: "tracking-state" },
+        h("p", null, "Location permission denied. Re-enable location for this site in your browser settings."),
+        trip.shared
+          ? h("p", null, "The trip remains active, but no new GPS fixes are shared until permission is re-enabled.")
+          : h("p", null, "No location was shared. The server adds 25% time and the alert email says no location was shared.")
+      ),
+      trackingState === "off" && h("p", { className: "tracking-state" }, t(lang, "No location is shared. The server adds 25% time and the alert email says no location was shared.")),
+      h("p", { className: "tracking-note" }, t(lang, "Keep this page open and the screen on for live tracking."))
+    ),
+    h("section", { className: "extension-card", "aria-label": "Extend trip time" },
+      h("h2", null, t(lang, "Stopped for fog? Pulled over?")),
+      h("p", { className: "hint" }, t(lang, "Add time to your trip safely. Up to 240 minutes total.")),
+      h("div", { className: "extension-actions" },
+        [15, 30, 60].map((minutes) => h("button", {
+          key: minutes,
+          type: "button",
+          className: "secondary",
+          disabled: extensionBusy || (trip.extendedMinutes || 0) + minutes > 240,
+          onClick: () => extendTrip(minutes),
+        }, `+${minutes} min`))
+      ),
+      extensionBusy && h("p", { className: "hint", role: "status" }, "Updating your ETA..."),
+      extensionMessage && h("p", { className: "extension-message", role: "status" }, extensionMessage)
+    ),
+    showTrackingWarning && h("p", { className: "warning-banner", role: "alert" }, "Location has not been sent for over 20 minutes. Check your connection and GPS signal."),
+    showFogPrompt && h("section", { className: "fog-prompt", role: "alert" },
+      h("p", null, `${t(lang, "Visibility dropped to")} ${w.visibilityM} m. ${t(lang, "Add")} ${fogPromptMinutes} ${t(lang, "minutes?")}`),
+      h("div", { className: "fog-prompt-actions" },
+        h("button", { type: "button", className: "go", disabled: extensionBusy, onClick: () => extendTrip(fogPromptMinutes, currentFogBand) }, `Add ${fogPromptMinutes} min`),
+        h("button", { type: "button", className: "text-button", onClick: () => dismissFogPrompt(currentFogBand) }, "Dismiss")
+      )
+    ),
+    trip.shared && h("section", { className: "emergency-card" },
+      h("h2", null, t(lang, "Emergency")),
+      h("p", { className: "hint" }, t(lang, "This sends one urgent email to your contact and does not cancel scheduled alerts.")),
+      sosSent
+        ? h("p", { className: "extension-message", role: "status" }, "Emergency alert sent.")
+        : emergencyConfirm
+          ? h("div", { className: "emergency-confirm", role: "alertdialog", "aria-label": "Confirm emergency alert" },
+              h("p", null, t(lang, "Send an emergency alert to your contact now?")),
+              h("button", { type: "button", className: "go", onClick: () => sendSos("panic"), disabled: sosBusy }, sosBusy ? "Sending..." : t(lang, "Confirm and send SOS")),
+              h("button", { type: "button", className: "text-button", onClick: () => setEmergencyConfirm(false) }, t(lang, "Go back"))
+            )
+          : h("button", { type: "button", className: "emergency-button", onClick: () => setEmergencyConfirm(true) }, "Emergency")
+    ),
+    okayPrompt && h("div", { className: "okay-overlay" },
+      h("section", { className: "okay-dialog", role: "alertdialog", "aria-label": "Safety check-in" },
+        h("h2", null, t(lang, "Are you okay?")),
+        h("p", null, trip.demo
+          ? "You have not moved much for 10 seconds. Choose an option within 5 seconds."
+          : "You have not moved much for 10 minutes. Choose an option within 5 minutes."),
+        h("p", { className: "hint" }, "This check only works while this page is open."),
+        h("div", { className: "okay-actions" },
+          h("button", { type: "button", className: "secondary", onClick: respondOkay }, t(lang, "I am okay")),
+          h("button", { type: "button", className: "go", onClick: () => sendSos("panic"), disabled: sosBusy }, t(lang, "I need help"))
+        )
+      )
+    ),
     h(
       "div",
-      { style: { display: "flex", gap: 8, marginBottom: 12 } },
+      { className: "secondary-actions" },
       h("button", {
         type: "button",
+        className: "secondary",
         onClick: copyLink,
-        style: { flex: 1, padding: "10px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", cursor: "pointer", fontWeight: 600 },
-      }, copied ? "Copied live map link!" : "Copy live map link for contact"),
+      }, copied ? t(lang, "Copied") : t(lang, "Copy live map link")),
       trip.shared && h("button", {
         type: "button",
+        className: "secondary",
         onClick: manualPing,
-        style: { padding: "10px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", cursor: "pointer", fontWeight: 600 },
-      }, "Sync GPS")
+      }, t(lang, "Sync GPS"))
     ),
-    h("button", { className: "go big", onClick: reached, disabled: busy }, busy ? "Saving..." : "Pahunch gaye ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“"),
-    h("button", { type: "button", onClick: () => { localStorage.removeItem(KEY); onDone(""); }, style: { width: "100%", marginTop: 8, padding: "8px", background: "transparent", border: "none", color: "#64748b", textDecoration: "underline", cursor: "pointer" } }, "Cancel & start a new trip"),
+    h("button", { type: "button", className: "go big", onClick: reached, disabled: busy }, busy ? "Saving..." : t(lang, "Pahunch gaye?")),
+    confirmCancel
+      ? h("div", { className: "cancel-confirm", role: "alertdialog", "aria-label": "Confirm trip cancellation" },
+          h("p", null, "Cancel this trip and stop live tracking?"),
+          h("button", { type: "button", className: "text-button", onClick: () => setConfirmCancel(false) }, t(lang, "Keep trip")),
+          h("button", { type: "button", className: "text-button danger", onClick: cancelTrip }, t(lang, "Confirm cancel"))
+        )
+      : h("button", { type: "button", className: "text-button cancel-trip", onClick: () => setConfirmCancel(true) }, t(lang, "Cancel & start a new trip")),
     h(
       "ul",
       { className: "facts" },
-      h("li", null, h("b", null, "Weather "), w ? w.message : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"),
-      h("li", null, h("b", null, "Current location "), trip.shared ? (trip.currentPlace || "Locating village...") : "Not sharing"),
-      h("li", null, h("b", null, "Destination "), trip.resolvedDestination || trip.destination),
+      h("li", null, h("b", null, t(lang, "Current location")), trip.shared ? (trip.currentPlace || "Locating village...") : "Not sharing"),
+      h("li", null, h("b", null, t(lang, "Destination")), trip.resolvedDestination || trip.destination),
       h("li", null, h("b", null, "Live tracking URL "), h("a", { href: trackUrl, target: "_blank", rel: "noreferrer" }, "Open guardian map"))
+    ),
+    h("section", { className: "weather-card", "aria-label": "Weather details" },
+      h("h2", null, t(lang, "Weather")),
+      h("dl", null,
+        h("div", null, h("dt", null, t(lang, "Visibility")), h("dd", null, w?.visibilityM != null ? `${w.visibilityM} m` : "Not available")),
+        h("div", null, h("dt", null, t(lang, "Fog conditions")), h("dd", null, fogLabel(w?.visibilityM, lang))),
+        h("div", null, h("dt", null, t(lang, "Time adjustment")), h("dd", null, w?.pct != null ? `${w.pct}%` : "Not available")),
+        h("div", null, h("dt", null, t(lang, "Weather forecast")), h("dd", null,
+          w?.visibilityM != null
+            ? `${fogLabel(w.visibilityM, lang)}. ${w.pct ? `${w.pct}% ${t(lang, "extra time.")}` : t(lang, "No extra time.")}`
+            : t(lang, "Forecast unavailable")
+        ))
+      )
+    ),
+    typeof w?.visibilityM === "number" && w.visibilityM < 200 && h("section", { className: "safety-card" },
+      h("h2", null, t(lang, "Dense fog safety")),
+      h("ul", null,
+        h("li", null, t(lang, "Use low beam and fog lights.")),
+        h("li", null, t(lang, "Keep a large gap.")),
+        h("li", null, t(lang, "Do not use high beam.")),
+        h("li", null, t(lang, "Pull over if you cannot see the road edge."))
+      )
     ),
     err && h("p", { className: "err", role: "alert" }, err)
   );
@@ -431,13 +1168,13 @@ function GuardianTracker({ tripId }) {
     h("h1", null, "Live Guardian Map"),
     h("p", { className: "lede" }, "Tracking ", h("b", null, data.name), " heading to ", h("b", null, placeNames.dest || data.destination)),
     isReached
-      ? h("p", { className: "ok" }, `Status: Safely arrived at ${placeNames.dest || data.destination} (Pahunch gaye ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“)`)
+      ? h("p", { className: "ok" }, `Status: Safely arrived at ${placeNames.dest || data.destination} (Pahunch gaye)`)
       : h(
           "div",
           { className: "clock" + (left <= 0 ? " late" : "") },
-          h("small", null, left > 0 ? "Expected arrival in" : "ETA passed ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â alert active"),
+          h("small", null, left > 0 ? "Expected arrival in" : "ETA passed - alert active"),
           h("strong", null, left > 0 ? mmss(left) : "00:00"),
-          h("small", null, `ETA ${clock(data.etaIso)} Ãƒâ€šÃ‚Â· status: ${data.status.toUpperCase()}${dist != null ? ` Ãƒâ€šÃ‚Â· ${dist.toFixed(1)} km away` : ""}`)
+          h("small", null, `ETA ${clock(data.etaIso)} | status: ${data.status.toUpperCase()}${dist != null ? ` | ${dist.toFixed(1)} km away` : ""}`)
         ),
     h(LiveMap, {
       lat: data.lat,
@@ -445,7 +1182,7 @@ function GuardianTracker({ tripId }) {
       destLat: data.destLat,
       destLon: data.destLon,
       trail: data.trail,
-      label: `${data.name} ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â near ${placeNames.curr || "current location"} (${data.lastLocationAt ? clock(data.lastLocationAt) : "N/A"})`,
+      label: `${data.name} - near ${placeNames.curr || "current location"} (${data.lastLocationAt ? clock(data.lastLocationAt) : "N/A"})`,
       destLabel: placeNames.dest || data.destination,
     }),
     h(
@@ -459,17 +1196,110 @@ function GuardianTracker({ tripId }) {
   );
 }
 
+function ContactPage({ token, lang }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await call(`/contact/${encodeURIComponent(token)}`, null, "GET");
+        if (active) {
+          setData(result);
+          setError("");
+        }
+      } catch (e) {
+        if (active) setError(e.message);
+      }
+    }
+    load();
+    const poll = setInterval(load, 30000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [token]);
+
+  async function confirmReached() {
+    setBusy(true);
+    setError("");
+    try {
+      await call(`/contact/${encodeURIComponent(token)}/confirm`, {});
+      setConfirmed(true);
+      setData((current) => current ? { ...current, status: "reached" } : current);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error && !data) return h("main", null,
+    h("h1", null, "Contact trip page"),
+    h("p", { className: "err", role: "alert" }, error),
+    h("p", { className: "hint" }, "This link may have expired or is not valid.")
+  );
+  if (!data) return h("main", null, h("p", { className: "lede" }, "Loading trip update..."));
+  const reachedStatus = data.status === "reached";
+  return h("main", null,
+    h("h1", null, t(lang, "Trip safety update")),
+    h("p", { className: "lede" }, h("b", null, data.name), " is travelling to ", h("b", null, data.destination), "."),
+    h("div", { className: "clock" },
+      h("small", null, t(lang, "Expected arrival")),
+      h("strong", null, clock(data.etaIso)),
+      h("small", null, reachedStatus ? t(lang, "Reached") : t(lang, "Trip in progress"))
+    ),
+    h(LiveMap, {
+      lat: data.lastLat,
+      lon: data.lastLon,
+      label: data.lastPlaceName || "Last shared location",
+      destLabel: data.destination,
+    }),
+    h("p", { className: "tracking-panel" },
+      data.lastLocationAt
+        ? `${t(lang, "Last update:")} ${new Date(data.lastLocationAt).toLocaleString()} | ${data.lastPlaceName || t(lang, "Location shared")}`
+        : t(lang, "No location was shared.")
+    ),
+    reachedStatus
+      ? h("p", { className: "ok", role: "status" }, confirmed ? "Thanks. The trip is marked as reached." : "This trip is marked as reached.")
+      : h("button", { type: "button", className: "go big", onClick: confirmReached, disabled: busy },
+        busy ? t(lang, "Updating...") : t(lang, "I have reached them")
+      ),
+    error && h("p", { className: "err", role: "alert" }, error),
+    h("p", { className: "hint" }, lang === "en" ? "This page is read-only and updates every 30 seconds." : lang === "te" ? "ఈ పేజీ ప్రతి 30 సెకన్లకు నవీకరిస్తుంది." : "यह पेज हर 30 सेकंड में अपडेट होता है।")
+  );
+}
+
 
 export default function App() {
   const trackId = new URLSearchParams(window.location.search).get("track");
+  const contactMatch = window.location.pathname.match(/^\/c\/([^/]+)\/?$/);
   const [trip, setTrip] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } });
   const [msg, setMsg] = useState("");
+  useEffect(() => {
+    if (!contactMatch) document.documentElement.lang = trip?.lang || localStorage.getItem(LANG_KEY) || "en";
+  }, [contactMatch, trip?.lang]);
+  if (contactMatch) {
+    const requestedLanguage = new URLSearchParams(window.location.search).get("lang");
+    const lang = ["en", "te", "hi"].includes(requestedLanguage) ? requestedLanguage : "en";
+    return h(ContactPage, { token: contactMatch[1], lang });
+  }
   if (trackId) return h("main", null, h(GuardianTracker, { tripId: trackId }));
   return h(
     "main",
     null,
     trip
       ? h(Trip, { trip, setTrip, onDone: (m) => { setTrip(null); setMsg(m); } })
-      : h(React.Fragment, null, msg && h("p", { className: "ok", role: "status" }, msg), h(Form, { onStart: (t) => { setMsg(""); setTrip(t); } }))
+      : h(React.Fragment, null, msg && h("div", { className: "ok", role: "status" },
+          h("p", null, msg),
+          h("button", { type: "button", className: "dismiss", onClick: () => setMsg("") }, "Dismiss")
+        ), h(Form, { onStart: (t) => { setMsg(""); setTrip(t); } }))
   );
 }

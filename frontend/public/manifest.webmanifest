@@ -1,0 +1,23 @@
+{
+  "name": "Pahunch Gaye? Travel Check-in",
+  "short_name": "Pahunch Gaye",
+  "description": "A fog-first travel safety check-in.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e6ebee",
+  "theme_color": "#1d2b33",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
