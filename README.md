@@ -19,6 +19,21 @@ frontend/            React app
 - `/c/<contactToken>` - read-only contact page.
 - `/dashboard` - local overview, active journey, and saved device journey history.
 
+## Public deployment
+
+- Frontend: https://d2vf9m38eix6r7.cloudfront.net
+- API: https://fnnxrgd3ph.execute-api.ap-southeast-2.amazonaws.com
+- AWS region: `ap-southeast-2`
+- Existing CloudFormation stack: `pahunch-gaye`
+- Existing DynamoDB table: `pahunch-gaye-Table-TN8DQFYUXCU0`
+- Existing SES sender: `eswarc440@gmail.com`
+- GitHub: `eswarc440-lgtm/pahunch-gaye`, branch `main`
+
+The frontend is hosted in the existing private S3 bucket and delivered through the existing CloudFront distribution. CloudFront has SPA fallback responses for `/journey/<tripId>`, `/start-journey`, and `/dashboard`. The API uses HTTP API with CORS restricted to the CloudFront and configured frontend origins.
+
+No Amplify application or new paid AWS resource was created. The existing stack was updated to add check-in and cancellation routes. No AWS Budget was found; create one before production use if cost alerts are required.
+- `/dashboard` - local overview, active journey, and saved device journey history.
+
 ## Adaptive journey safety
 
 The live dashboard uses a transparent weighted score with weather, GPS freshness, ETA delay, route deviation and stationary duration. Missing data is not treated as dangerous. The current prototype thresholds are configurable and do not predict accidents or guarantee safety.
