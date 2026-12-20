@@ -36,14 +36,16 @@ No Amplify application or new paid AWS resource was created. The existing stack 
 
 ## Adaptive journey safety
 
-The live dashboard uses a transparent weighted score with weather, GPS freshness, ETA delay, route deviation and stationary duration. Missing data is not treated as dangerous. The current prototype thresholds are configurable and do not predict accidents or guarantee safety.
+The live dashboard uses a transparent weighted score with visibility, precipitation, wind, GPS freshness/accuracy, ETA delay, route deviation when available, stationary duration, and traveller check-in responses. Missing data is shown with a confidence value and is not treated as dangerous. An automatic check-in is requested only when the score is at least 40 and at least two signals contribute.
 
 - Normal: 0-24
 - Caution: 25-49
-- High Attention: 50-74
-- Critical Attention: 75-100
+- High Attention: 50-100
+- Overdue, Arrived, and Cancelled are lifecycle statuses.
 
-Travellers can record safe, break, difficulty or assistance check-ins at `POST /trips/<tripId>/check-in`. Demo controls only change the on-screen simulation and never send real emails or mix simulated state into a real trip.
+The dashboard records up to 20 safety-status transitions at `POST /trips/<tripId>/safety-event`, including the individual signal contributions, reasons, timestamp, recommendation, confidence, and unavailable data. Traveller responses are recorded at `POST /trips/<tripId>/check-in`. Check-in reminders and guardian escalation run through EventBridge Scheduler and SES. Configure `CheckInReminderSeconds` and `CheckInEscalationSeconds` SAM parameters (defaults: 300 and 900 seconds). A safe response cancels only those check-in schedules, not the journey's ETA/overdue schedules. Non-response is not proof of an emergency.
+
+Demo controls change only local simulated state and never send real emails or mix simulated events into a real trip. The safety score is a prototype, not a validated accident prediction system. Browser GPS may stop when the page closes or the device sleeps.
 
 ## 0. Prerequisites
 AWS CLI + SAM CLI configured, Python 3.12, Node 18+. In **SES (ap-south-1)** verify the sender address. While SES is in sandbox, also verify every traveller and contact address you test with (or request production access).

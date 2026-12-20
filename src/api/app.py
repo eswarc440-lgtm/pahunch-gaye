@@ -30,6 +30,8 @@ _ses = None
 GROUP, ALERT_ARN, ROLE_ARN = os.environ.get("GROUP_NAME", ""), os.environ.get("ALERT_ARN", ""), os.environ.get("SCHEDULER_ROLE_ARN", "")
 DEMO = os.environ.get("ENABLE_DEMO") == "true"
 SENDER = os.environ.get("SENDER_EMAIL", "")
+CHECKIN_REMINDER_SECONDS = max(60, int(os.environ.get("CHECKIN_REMINDER_SECONDS", "300")))
+CHECKIN_ESCALATION_SECONDS = max(CHECKIN_REMINDER_SECONDS + 60, int(os.environ.get("CHECKIN_ESCALATION_SECONDS", "900")))
 EMAIL = re.compile(r"^[^@\s<>,;]{1,64}@[^@\s<>,;]{1,200}\.[^@\s<>,;]{2,}$")
 CTRL = re.compile(r"[\x00-\x1f\x7f<>]")
 CONTACT_TOKEN = re.compile(r"^[A-Za-z0-9_-]{32}$")
@@ -136,14 +138,17 @@ def loc_of(b):
 
 
 def weather(loc, start, end, extra_locs=()):
-    """Min visibility (m) over the trip window from Open-Meteo. Never raises."""
+    """Fetch current weather and trip-window visibility. Never raises."""
     if not loc:
-        return {"ok": False, "visibilityM": None, "pct": 25, "message": "Weather unavailable (no location shared)."}
+        return {"ok": False, "visibilityM": None, "temperatureC": None, "precipitationMm": None,
+                "windSpeedKmh": None, "weatherCode": None, "updatedAt": None, "pct": 25,
+                "message": "Weather unavailable (no location shared)."}
     try:
         points = [loc, *extra_locs]
         latitudes = ",".join(str(point[0]) for point in points)
         longitudes = ",".join(str(point[1]) for point in points)
-        q = urlencode({"latitude": latitudes, "longitude": longitudes, "hourly": "visibility",
+        q = urlencode({"latitude": latitudes, "longitude": longitudes, "current": "temperature_2m,precipitation,wind_speed_10m,weather_code",
+                       "hourly": "visibility",
                        "forecast_days": 3, "timezone": "UTC", "timeformat": "unixtime"})
         req = Request("https://api.open-meteo.com/v1/forecast?" + q, headers={"User-Agent": "pahunch-gaye/1.0"})
         with urlopen(req, timeout=4) as r:
@@ -159,11 +164,20 @@ def weather(loc, start, end, extra_locs=()):
         if not vals:
             raise ValueError("no visibility data in window")
         m = int(min(vals))
+        current = forecasts[0].get("current", {})
     except Exception as e:
         log.warning("weather failed: %s", e)
-        return {"ok": False, "visibilityM": None, "pct": 25, "message": "Weather check failed."}
+        return {"ok": False, "visibilityM": None, "temperatureC": None, "precipitationMm": None,
+                "windSpeedKmh": None, "weatherCode": None, "updatedAt": None, "pct": 25,
+                "message": "Weather check failed."}
     pct = fog_extra_pct(m)
-    return {"ok": True, "visibilityM": m, "pct": pct, "message": f"Visibility {m} m."}
+    return {"ok": True, "visibilityM": m,
+            "temperatureC": current.get("temperature_2m"),
+            "precipitationMm": current.get("precipitation"),
+            "windSpeedKmh": current.get("wind_speed_10m"),
+            "weatherCode": current.get("weather_code"),
+            "updatedAt": iso(current["time"]) if current.get("time") is not None else None,
+            "pct": pct, "message": f"Visibility {m} m."}
 
 
 def weather_points(item, loc):
@@ -206,6 +220,54 @@ def contact_mapping(token):
     return table().get_item(Key={"tripId": f"contact#{token}"}, ConsistentRead=True).get("Item")
 
 
+def journey_events(item):
+    events = []
+    def add(attribute, label):
+        value = item.get(attribute)
+        if value is not None:
+            events.append({"at": iso(int(value)), "label": label})
+
+    add("journeyStartedAt", "Journey started")
+    add("lastLocationAt", "GPS location updated")
+    add("weatherWarningAt", "Weather warning detected")
+    add("checkInRequestedAt", "Traveller check-in requested")
+    add("checkInReminderSentAt", "Check-in reminder sent")
+    add("checkInEscalatedAt", "Guardian notified")
+    add("checkInAt", f"Traveller check-in: {item.get('checkInStatus', 'recorded')}")
+    add("sosSentAt", "Emergency assistance requested")
+    add("reachedAt", "Journey marked arrived")
+    add("cancelledAt", "Journey cancelled")
+    for event in safety_event_list(item):
+        events.append({"at": event["at"], "label": f"Safety status: {event['status']}"})
+    return sorted(events, key=lambda event: event["at"])[-20:]
+
+
+def safety_event_list(item):
+    events = item.get("safetyEvents", [])
+    if not isinstance(events, list):
+        return []
+    safe_events = []
+    for event in events[-20:]:
+        if not isinstance(event, dict):
+            continue
+        factors = event.get("factors", [])
+        safe_events.append({
+            "status": str(event.get("status", "")),
+            "score": int(event.get("score", 0)),
+            "factors": [{
+                "key": str(factor.get("key", "")),
+                "label": str(factor.get("label", "")),
+                "contribution": int(factor.get("contribution", 0)),
+            } for factor in factors if isinstance(factor, dict)],
+            "reasons": [str(reason) for reason in event.get("reasons", [])],
+            "recommendation": str(event.get("recommendation", "")),
+            "confidence": int(event.get("confidence", 0)),
+            "missing": [str(signal) for signal in event.get("missing", [])],
+            "at": str(event.get("at", "")),
+        })
+    return safe_events
+
+
 def fog_extra_pct(visibility_m):
     if visibility_m is None:
         return 25
@@ -246,6 +308,37 @@ def create_schedule(tid, kind, when):
                 "RetryPolicy": {"MaximumRetryAttempts": 3, "MaximumEventAgeInSeconds": 3600}})
 
 
+def weather_item_fields(w, now):
+    fields = {"weatherUpdatedAt": now} if w.get("ok") else {}
+    for source, target in (
+        ("visibilityM", "weatherVisibilityM"),
+        ("temperatureC", "temperatureC"),
+        ("precipitationMm", "precipitationMm"),
+        ("windSpeedKmh", "windSpeedKmh"),
+        ("weatherCode", "weatherCode"),
+    ):
+        value = w.get(source)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            fields[target] = Decimal(str(value))
+    return fields
+
+
+def delete_trip_schedules(tid):
+    for kind in ("traveller", "contact", "checkin-reminder", "checkin-escalation"):
+        try:
+            delete_schedule(f"{tid}-{kind}")
+        except Exception:
+            log.exception("schedule cleanup failed for %s %s", tid, kind)
+
+
+def delete_checkin_schedules(tid):
+    for kind in ("checkin-reminder", "checkin-escalation"):
+        try:
+            delete_schedule(f"{tid}-{kind}")
+        except Exception:
+            log.exception("check-in schedule cleanup failed for %s %s", tid, kind)
+
+
 def create(b):
     name, te, ce, dest = text(b, "name", 80), email(b, "travellerEmail"), email(b, "contactEmail"), text(b, "destination", 120)
     mins = b.get("travelMinutes")
@@ -276,8 +369,11 @@ def create(b):
     item = {"tripId": tid, "status": "active", "name": name, "travellerEmail": te, "contactEmail": ce,
             "destination": dest, "etaEpoch": eta, "contactAlertEpoch": alert, "createdAt": now,
             "demo": demo, "extendedMinutes": 0, "contactToken": token, "notifyContactOnArrival": notify_arrival,
-            "lang": lang, "ttl": now + 7 * 86400,
+            "lang": lang, "ttl": now + 7 * 86400, "journeyStartedAt": now,
             "destLat": Decimal(str(dest_loc[0])) if dest_loc else None, "destLon": Decimal(str(dest_loc[1])) if dest_loc else None}
+    item.update(weather_item_fields(w, now))
+    if w.get("ok") and w.get("visibilityM") is not None and w["visibilityM"] < 5000:
+        item["weatherWarningAt"] = now
     item = {k: v for k, v in item.items() if v is not None}
     if loc:
         item.update(lastLat=Decimal(str(loc[0])), lastLon=Decimal(str(loc[1])), lastLocationAt=now, trail=[[Decimal(str(loc[0])), Decimal(str(loc[1])), now]])
@@ -290,9 +386,10 @@ def create(b):
         raise
     made = []
     try:
-        for kind, when in (("traveller", eta), ("contact", alert)):
-            create_schedule(tid, kind, when)
-            made.append(f"{tid}-{kind}")
+        if not demo:
+            for kind, when in (("traveller", eta), ("contact", alert)):
+                create_schedule(tid, kind, when)
+                made.append(f"{tid}-{kind}")
     except Exception:
         for n in made:
             delete_schedule(n)
@@ -308,12 +405,35 @@ def location(tid, b):
     loc = loc_of(b)
     if not loc:
         raise Err(400, "lat and lon are required")
+    accuracy = b.get("accuracy")
+    if accuracy is not None and (isinstance(accuracy, bool) or not isinstance(accuracy, (int, float))
+                                 or not math.isfinite(accuracy) or not 0 <= accuracy <= 100000):
+        raise Err(400, "accuracy must be a non-negative number")
     now = int(time.time())
+    current = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not current:
+        raise Err(404, "Trip not found")
+    if current.get("status") != "active":
+        raise Err(409, "Trip is no longer active")
+    trail = list(current.get("trail", []))[-49:]
+    trail.append([Decimal(str(loc[0])), Decimal(str(loc[1])), now])
+    attrs = {":a": Decimal(str(loc[0])), ":o": Decimal(str(loc[1])), ":t": now,
+             ":act": "active", ":trail": trail}
+    condition = "attribute_exists(tripId) AND #s = :act"
+    if current.get("lastLocationAt") is not None:
+        condition += " AND lastLocationAt = :previous"
+        attrs[":previous"] = current["lastLocationAt"]
+    else:
+        condition += " AND attribute_not_exists(lastLocationAt)"
+    update = "SET lastLat=:a, lastLon=:o, lastLocationAt=:t, trail=:trail"
+    if accuracy is not None:
+        update += ", lastAccuracy=:accuracy"
+        attrs[":accuracy"] = Decimal(str(accuracy))
     try:
         it = table().update_item(
-            Key={"tripId": tid}, UpdateExpression="SET lastLat=:a, lastLon=:o, lastLocationAt=:t, trail = list_append(if_not_exists(trail, :empty), :pt)",
-            ConditionExpression="attribute_exists(tripId) AND #s = :act", ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":a": Decimal(str(loc[0])), ":o": Decimal(str(loc[1])), ":t": now, ":act": "active", ":empty": [], ":pt": [[Decimal(str(loc[0])), Decimal(str(loc[1])), now]]},
+            Key={"tripId": tid}, UpdateExpression=update,
+            ConditionExpression=condition, ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues=attrs,
             ReturnValues="ALL_NEW")["Attributes"]
     except ClientError as e:
         if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
@@ -322,6 +442,26 @@ def location(tid, b):
             raise Err(404, "Trip not found")
         raise Err(409, "Trip is no longer active")
     w = weather(loc, now, max(now + 3600, int(it["etaEpoch"])), weather_points(it, loc))
+    fields = weather_item_fields(w, now)
+    if (w.get("ok") and w.get("visibilityM") is not None and w["visibilityM"] < 5000
+            and (current.get("weatherVisibilityM") is None or int(current["weatherVisibilityM"]) >= 5000)):
+        fields["weatherWarningAt"] = now
+    if fields:
+        expression_values = {}
+        expression_names = {}
+        assignments = []
+        for index, key in enumerate(fields):
+            name_token, value_token = f"#w{index}", f":w{index}"
+            expression_names[name_token] = key
+            expression_values[value_token] = fields[key]
+            assignments.append(f"{name_token}={value_token}")
+        table().update_item(
+            Key={"tripId": tid},
+            UpdateExpression="SET " + ", ".join(assignments),
+            ConditionExpression="#s=:active",
+            ExpressionAttributeNames={"#s": "status", **expression_names},
+            ExpressionAttributeValues={":active": "active", **expression_values},
+        )
     return resp(200, {"weather": w, "lastLocationAt": iso(now)})
 
 
@@ -434,11 +574,7 @@ def mark_reached(tid):
             if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
                 raise
             item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item") or item
-    try:
-        for kind in ("traveller", "contact"):
-            delete_schedule(f"{tid}-{kind}")
-    except Exception:
-        log.exception("schedule cleanup failed for %s (status check still blocks emails)", tid)
+    delete_trip_schedules(tid)
     return item
 
 
@@ -509,11 +645,7 @@ def cancel(tid):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             raise Err(409, "Trip is no longer active")
         raise
-    for kind in ("traveller", "contact"):
-        try:
-            delete_schedule(f"{tid}-{kind}")
-        except Exception:
-            log.exception("schedule cleanup failed during cancellation for %s", tid)
+    delete_trip_schedules(tid)
     return resp(200, {"status": "cancelled"})
 
 
@@ -534,10 +666,25 @@ def contact_get(token):
         "status": item["status"],
         "checkInStatus": item.get("checkInStatus"),
         "checkInAt": iso(int(item["checkInAt"])) if "checkInAt" in item else None,
+        "checkInRequestedAt": iso(int(item["checkInRequestedAt"])) if "checkInRequestedAt" in item else None,
+        "checkInReminderSentAt": iso(int(item["checkInReminderSentAt"])) if "checkInReminderSentAt" in item else None,
+        "checkInEscalatedAt": iso(int(item["checkInEscalatedAt"])) if "checkInEscalatedAt" in item else None,
         "lastPlaceName": place,
         "lastLat": float(item["lastLat"]) if "lastLat" in item else None,
         "lastLon": float(item["lastLon"]) if "lastLon" in item else None,
+        "lastAccuracy": float(item["lastAccuracy"]) if "lastAccuracy" in item else None,
         "lastLocationAt": iso(int(item["lastLocationAt"])) if "lastLocationAt" in item else None,
+        "weather": {
+            "ok": "weatherVisibilityM" in item,
+            "visibilityM": float(item["weatherVisibilityM"]) if "weatherVisibilityM" in item else None,
+            "temperatureC": float(item["temperatureC"]) if "temperatureC" in item else None,
+            "precipitationMm": float(item["precipitationMm"]) if "precipitationMm" in item else None,
+            "windSpeedKmh": float(item["windSpeedKmh"]) if "windSpeedKmh" in item else None,
+            "weatherCode": int(item["weatherCode"]) if "weatherCode" in item else None,
+            "updatedAt": iso(int(item["weatherUpdatedAt"])) if "weatherUpdatedAt" in item else None,
+        },
+        "events": journey_events(item),
+        "safetyEvents": safety_event_list(item),
     })
 
 
@@ -566,20 +713,149 @@ def check_in(tid, b):
     if item.get("status") != "active":
         raise Err(409, "Trip is no longer active")
     now = int(time.time())
-    event = {"type": "check-in", "response": response, "at": now}
     try:
         table().update_item(
             Key={"tripId": tid},
-            UpdateExpression="SET checkInStatus=:status, checkInAt=:at, safetyEvents=list_append(if_not_exists(safetyEvents, :empty), :event)",
+            UpdateExpression="SET checkInStatus=:status, checkInAt=:at",
             ConditionExpression="#s = :active",
             ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":status": response, ":at": now, ":active": "active", ":empty": [], ":event": [event]},
+            ExpressionAttributeValues={":status": response, ":at": now, ":active": "active"},
         )
     except ClientError as e:
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             raise Err(409, "Trip is no longer active")
         raise
-    return resp(200, {"status": "recorded", "response": response})
+    if response == "safe":
+        delete_checkin_schedules(tid)
+    return resp(200, {"status": "recorded", "response": response, "checkInAt": iso(now)})
+
+
+def safety_event(tid, b):
+    allowed = ("NORMAL", "CAUTION", "HIGH ATTENTION", "OVERDUE", "ARRIVED", "CANCELLED")
+    status = b.get("status")
+    score = b.get("score")
+    confidence = b.get("confidence")
+    if status not in allowed:
+        raise Err(400, "status is invalid")
+    if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= 100:
+        raise Err(400, "score must be an integer from 0 to 100")
+    if not isinstance(confidence, int) or isinstance(confidence, bool) or not 0 <= confidence <= 100:
+        raise Err(400, "confidence must be an integer from 0 to 100")
+    factors = b.get("factors")
+    if not isinstance(factors, list) or len(factors) > 8:
+        raise Err(400, "factors must be a list of at most 8 signals")
+    normalized_factors = []
+    for factor in factors:
+        if not isinstance(factor, dict):
+            raise Err(400, "each factor must be an object")
+        key = text(factor, "key", 40)
+        label = text(factor, "label", 100)
+        contribution = factor.get("contribution")
+        if not isinstance(contribution, int) or isinstance(contribution, bool) or not 0 <= contribution <= 100:
+            raise Err(400, "factor contribution must be an integer from 0 to 100")
+        normalized_factors.append({"key": key, "label": label, "contribution": contribution})
+    recommendation = text(b, "recommendation", 250)
+    missing = b.get("missing", [])
+    if not isinstance(missing, list) or len(missing) > 8 or any(not isinstance(value, str) or len(value) > 40 for value in missing):
+        raise Err(400, "missing must be a list of at most 8 signal names")
+    reasons = [factor["label"] for factor in normalized_factors if factor["contribution"] > 0]
+    item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not item:
+        raise Err(404, "Trip not found")
+    expected_status = "reached" if status == "ARRIVED" else "cancelled" if status == "CANCELLED" else "active"
+    if item.get("status") != expected_status:
+        raise Err(409, "Trip is no longer active")
+    now = iso(int(time.time()))
+    event = {
+        "status": status, "score": score, "factors": normalized_factors,
+        "reasons": reasons, "recommendation": recommendation,
+        "confidence": confidence, "missing": missing, "at": now,
+    }
+    previous = safety_event_list(item)
+    if previous and previous[-1]["status"] == status:
+        return resp(200, {"status": "unchanged", "event": previous[-1]})
+    events = (previous + [event])[-20:]
+    table().update_item(
+        Key={"tripId": tid},
+        UpdateExpression="SET safetyEvents=:events, lastSafetyStatus=:safetyStatus",
+        ConditionExpression="#s=:expected",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":events": events, ":safetyStatus": status, ":expected": expected_status},
+    )
+    return resp(201, {"status": "recorded", "event": event})
+
+
+def request_check_in(tid, b):
+    item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not item:
+        raise Err(404, "Trip not found")
+    if item.get("status") != "active":
+        raise Err(409, "Trip is no longer active")
+    if item.get("demo"):
+        return resp(200, {"status": "simulated", "sent": False})
+    now = int(time.time())
+    reminder_at = now + CHECKIN_REMINDER_SECONDS
+    escalation_at = now + CHECKIN_ESCALATION_SECONDS
+    try:
+        table().update_item(
+            Key={"tripId": tid},
+            UpdateExpression="SET checkInRequestedAt=:now, checkInReminderAt=:reminder, checkInEscalationAt=:escalation",
+            ConditionExpression="#s=:active AND attribute_not_exists(checkInRequestedAt)",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":now": now, ":reminder": reminder_at, ":escalation": escalation_at, ":active": "active"},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            latest = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+            if latest and latest.get("status") != "active":
+                raise Err(409, "Trip is no longer active")
+            return resp(200, {"status": "already_requested", "requestedAt": iso(int(latest["checkInRequestedAt"]))})
+        raise
+    created = []
+    try:
+        create_schedule(tid, "checkin-reminder", reminder_at)
+        created.append(f"{tid}-checkin-reminder")
+        create_schedule(tid, "checkin-escalation", escalation_at)
+        created.append(f"{tid}-checkin-escalation")
+        lang = item.get("lang", "en")
+        if lang == "te":
+            subject = "Pahunch Gaye? - మీరు సురక్షితంగా ఉన్నారా?"
+            body = f"నమస్కారం {item['name']}, మీ ప్రయాణంలో ఒక పరిస్థితి గమనించబడింది. యాప్‌లో మీ స్థితిని నిర్ధారించండి. స్పందించకపోతే మీ పరిచయ వ్యక్తికి {iso(escalation_at)} కు సమాచారం వెళ్తుంది."
+        elif lang == "hi":
+            subject = "Pahunch Gaye? - क्या आप सुरक्षित हैं?"
+            body = f"नमस्ते {item['name']}, आपकी यात्रा में एक स्थिति पर ध्यान देने की जरूरत है। ऐप में अपना हाल बताएं। जवाब न मिलने पर आपके संपर्क को {iso(escalation_at)} पर सूचना मिलेगी।"
+        else:
+            subject = "Pahunch Gaye? Are you safe?"
+            body = f"Hi {item['name']}, your journey has a condition that may need attention. Please open the app and check in. If there is no response, your trusted contact will be notified at {iso(escalation_at)}."
+        ses_client().send_email(
+            Source=SENDER,
+            Destination={"ToAddresses": [item["travellerEmail"]]},
+            Message={"Subject": {"Data": subject, "Charset": "UTF-8"},
+                     "Body": {"Text": {"Data": body, "Charset": "UTF-8"}}},
+        )
+    except Exception:
+        for schedule_name in created:
+            try:
+                delete_schedule(schedule_name)
+            except Exception:
+                log.exception("could not clean up check-in schedule %s", schedule_name)
+        try:
+            table().update_item(
+                Key={"tripId": tid},
+                UpdateExpression="REMOVE checkInRequestedAt, checkInReminderAt, checkInEscalationAt",
+                ConditionExpression="#s=:active AND checkInRequestedAt=:now",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={":active": "active", ":now": now},
+            )
+        except Exception:
+            log.exception("could not release check-in request for %s", tid)
+        raise Err(502, "Could not start the safety check-in")
+    return resp(201, {
+        "status": "requested",
+        "requestedAt": iso(now),
+        "reminderAt": iso(reminder_at),
+        "escalationAt": iso(escalation_at),
+    })
 
 
 def sos(tid, b):
@@ -589,6 +865,8 @@ def sos(tid, b):
     item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
     if not item:
         raise Err(404, "Trip not found")
+    if item.get("demo"):
+        return resp(200, {"sent": False, "simulated": True})
     now = int(time.time())
     try:
         table().update_item(
@@ -671,7 +949,21 @@ def get_trip(tid):
         "trail": trail,
         "checkInStatus": item.get("checkInStatus"),
         "checkInAt": iso(int(item["checkInAt"])) if "checkInAt" in item else None,
-        "safetyEvents": item.get("safetyEvents", [])[-20:],
+        "checkInRequestedAt": iso(int(item["checkInRequestedAt"])) if "checkInRequestedAt" in item else None,
+        "checkInReminderSentAt": iso(int(item["checkInReminderSentAt"])) if "checkInReminderSentAt" in item else None,
+        "checkInEscalatedAt": iso(int(item["checkInEscalatedAt"])) if "checkInEscalatedAt" in item else None,
+        "lastAccuracy": float(item["lastAccuracy"]) if "lastAccuracy" in item else None,
+        "weather": {
+            "ok": "weatherVisibilityM" in item,
+            "visibilityM": float(item["weatherVisibilityM"]) if "weatherVisibilityM" in item else None,
+            "temperatureC": float(item["temperatureC"]) if "temperatureC" in item else None,
+            "precipitationMm": float(item["precipitationMm"]) if "precipitationMm" in item else None,
+            "windSpeedKmh": float(item["windSpeedKmh"]) if "windSpeedKmh" in item else None,
+            "weatherCode": int(item["weatherCode"]) if "weatherCode" in item else None,
+            "updatedAt": iso(int(item["weatherUpdatedAt"])) if "weatherUpdatedAt" in item else None,
+        },
+        "events": journey_events(item),
+        "safetyEvents": safety_event_list(item),
     })
 
 
@@ -705,6 +997,10 @@ def handler(event, ctx):
         if route == "GET /trips/{id}": return get_trip(tid)
         if route.endswith("/sos"):
             return sos(tid, b)
+        if route.endswith("/safety-event"):
+            return safety_event(tid, b)
+        if route.endswith("/check-in-request"):
+            return request_check_in(tid, b)
         if route.endswith("/check-in"):
             return check_in(tid, b)
         if route.endswith("/location"):

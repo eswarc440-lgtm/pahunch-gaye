@@ -879,89 +879,79 @@ button {
   backdrop-filter: blur(10px);
 }
 
-.route-preview {
-  position: relative;
+.hero-route-map {
+  display: grid;
+  width: 100%;
+  min-width: 0;
   height: 430px;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(11, 18, 32, 0.15), rgba(11, 18, 32, 0.75)),
-    radial-gradient(circle at 75% 30%, rgba(255, 255, 255, 0.4), transparent 11rem),
-    linear-gradient(135deg, #9eb5c7, #526b7c);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 28px;
+  color: #0b1220;
+  background: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 20px;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.32);
 }
 
-.route-road {
-  position: absolute;
-  left: 12%;
-  right: 8%;
-  top: 54%;
-  height: 92px;
-  background: #314452;
-  border: 2px solid rgba(255, 255, 255, 0.42);
-  border-radius: 46px 10px 46px 10px;
-  transform: rotate(-9deg);
-  box-shadow: inset 0 -12px 20px rgba(0, 0, 0, 0.18);
+.hero-route-map-canvas {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #e2e8f0;
 }
 
-.route-dash {
-  position: absolute;
-  width: 38px;
-  height: 4px;
-  top: 43px;
-  background: rgba(255, 255, 255, 0.76);
-  border-radius: 99px;
+.hero-map-caption {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding: 0.7rem 0.9rem;
+  color: #1e293b;
+  background: #fff;
 }
 
-.route-dash-one { left: 30%; }
-.route-dash-two { right: 18%; }
+.hero-map-caption span {
+  font-weight: 750;
+}
 
-.route-point,
-.route-traveller {
-  position: absolute;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  border: 4px solid #fff;
+.hero-map-caption small {
+  color: #64748b;
+  font-size: 0.74rem;
+}
+
+.hero-map-marker-icon {
+  background: transparent;
+  border: 0;
+}
+
+.hero-map-marker {
+  display: inline-flex;
+  width: max-content;
+  max-width: 112px;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  color: #0b1220;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+  font: 700 0.72rem/1.1 "Source Sans 3", system-ui, sans-serif;
+}
+
+.hero-map-dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  flex: 0 0 auto;
+  border: 2px solid #fff;
   border-radius: 50%;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-  font-size: 0.7rem;
-  font-weight: 800;
-  text-align: center;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
 }
 
-.route-point {
-  width: 70px;
-  height: 70px;
-  background: #2563eb;
-}
-
-.route-start {
-  left: 9%;
-  top: 43%;
-}
-
-.route-end {
-  right: 8%;
-  top: 28%;
-  background: #22c55e;
-}
-
-.route-traveller {
-  left: 47%;
-  top: 54%;
-  width: 48px;
-  height: 48px;
-  background: #0b1220;
-  animation: routeMove 5s ease-in-out infinite alternate;
-}
-
-@keyframes routeMove {
-  from { transform: translate(-55px, 18px); }
-  to { transform: translate(55px, -22px); }
-}
+.hero-map-dot-start { background: #2563eb; }
+.hero-map-dot-destination { background: #16a34a; }
 
 .feature-section,
 .timeline-section {
@@ -1365,7 +1355,7 @@ button {
     padding: 4.5rem 0 3rem;
   }
 
-  .route-preview {
+  .hero-route-map {
     height: 300px;
   }
 
@@ -1407,7 +1397,7 @@ button {
     width: 100%;
   }
 
-  .route-preview {
+  .hero-route-map {
     height: 250px;
   }
 
@@ -1610,6 +1600,105 @@ button {
 .risk-critical-attention {
   background: #fee2e2;
   color: #991b1b;
+}
+
+.risk-overdue {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.risk-arrived {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.risk-cancelled {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.risk-recommendation {
+  margin: 0.75rem 0;
+  color: #334155;
+  font-weight: 650;
+}
+
+.why-toggle {
+  padding: 0;
+}
+
+.why-status-panel {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+  border-radius: 8px;
+}
+
+.why-status-panel h3 {
+  margin: 0 0 0.5rem;
+}
+
+.why-status-panel ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.weather-warning {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem;
+  color: #854d0e;
+  background: #fefce8;
+  border-radius: 8px;
+}
+
+.event-timeline {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #dbe7f1;
+  border-radius: 14px;
+}
+
+.event-timeline ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.event-timeline li {
+  padding: 0.35rem 0;
+}
+
+.event-timeline li strong,
+.event-timeline li time {
+  display: block;
+}
+
+.event-timeline li time {
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.safety-event-details article {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
+.safety-event-details article > strong,
+.safety-event-details article > time {
+  display: block;
+}
+
+.safety-event-details article > time {
+  margin-top: 0.2rem;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.safety-event-details article ul {
+  margin-bottom: 0;
 }
 
 .risk-factors {

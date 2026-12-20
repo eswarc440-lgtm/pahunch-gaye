@@ -133,6 +133,18 @@ function fogLabel(visibilityM, lang = "en") {
   return t(lang, "Clear enough");
 }
 
+function weatherCodeLabel(code) {
+  if (code == null) return "Not available";
+  if (code === 0) return "Clear";
+  if ([1, 2, 3].includes(code)) return "Cloudy";
+  if ([45, 48].includes(code)) return "Fog";
+  if ([51, 53, 55, 56, 57].includes(code)) return "Drizzle";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "Rain";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "Snow";
+  if ([95, 96, 99].includes(code)) return "Thunderstorm";
+  return "Conditions available";
+}
+
 async function call(path, body, method = "POST") {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
@@ -334,6 +346,131 @@ function Brand({ compact = false }) {
   );
 }
 
+function decodePolyline6(encoded) {
+  const coordinates = [];
+  let index = 0;
+  let latitude = 0;
+  let longitude = 0;
+
+  while (index < encoded.length) {
+    const deltas = [];
+    for (let axis = 0; axis < 2; axis += 1) {
+      let result = 0;
+      let shift = 0;
+      let byte;
+      do {
+        if (index >= encoded.length) throw new Error("The routing service returned an incomplete route.");
+        byte = encoded.charCodeAt(index) - 63;
+        if (byte < 0 || byte > 63) throw new Error("The routing service returned an invalid route.");
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      deltas.push(result & 1 ? ~(result >> 1) : result >> 1);
+    }
+    latitude += deltas[0];
+    longitude += deltas[1];
+    coordinates.push([latitude / 1e6, longitude / 1e6]);
+  }
+  return coordinates;
+}
+
+function LandingRouteMap() {
+  const mapElementRef = useRef(null);
+  const [routeStatus, setRouteStatus] = useState("Loading road route...");
+
+  useEffect(() => {
+    if (!mapElementRef.current) return undefined;
+    const start = [16.5062, 80.648];
+    const destination = [16.79, 80.85];
+    const map = L.map(mapElementRef.current, { scrollWheelZoom: false });
+    const tileHost = ["tile", "openstreetmap", "org"].join(".");
+    L.tileLayer(`https://{s}.${tileHost}/{z}/{x}/{y}.png`, {
+      maxZoom: 19,
+      attribution: "Map data OpenStreetMap contributors",
+    }).addTo(map);
+    const markers = L.featureGroup([
+      L.marker(start, {
+        icon: L.divIcon({
+          className: "hero-map-marker-icon",
+          html: '<span class="hero-map-marker"><span class="hero-map-dot hero-map-dot-start"></span>Vijayawada</span>',
+          iconSize: [112, 34],
+          iconAnchor: [56, 17],
+        }),
+      }).bindPopup("Vijayawada - demo start"),
+      L.marker(destination, {
+        icon: L.divIcon({
+          className: "hero-map-marker-icon",
+          html: '<span class="hero-map-marker"><span class="hero-map-dot hero-map-dot-destination"></span>Nuzvid</span>',
+          iconSize: [88, 34],
+          iconAnchor: [44, 17],
+        }),
+      }).bindPopup("Nuzvid - demo destination"),
+    ]).addTo(map);
+    map.fitBounds(markers.getBounds(), { padding: [44, 44] });
+
+    const controller = new AbortController();
+    const resizeObserver = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    resizeObserver?.observe(mapElementRef.current);
+    const request = {
+      locations: [
+        { lat: start[0], lon: start[1] },
+        { lat: destination[0], lon: destination[1] },
+      ],
+      costing: "auto",
+      shape_format: "polyline6",
+      directions_options: { units: "kilometers" },
+    };
+    fetch(`https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(request))}`, {
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Routing service returned ${response.status}`);
+        return response.json();
+      })
+      .then((result) => {
+        const leg = result.trip?.legs?.[0];
+        if (!leg?.shape || !result.trip?.summary) {
+          throw new Error("No road route is available for this demo journey.");
+        }
+        const coordinates = decodePolyline6(leg.shape);
+        if (coordinates.length < 2) throw new Error("The routing service returned an incomplete route.");
+        const routeLine = L.polyline(coordinates, {
+          color: "#2563eb",
+          weight: 5,
+          opacity: 0.9,
+        }).addTo(map);
+        map.fitBounds(routeLine.getBounds().extend(markers.getBounds()), { padding: [44, 44] });
+        const kilometers = Number(result.trip.summary.length).toFixed(1);
+        const totalMinutes = Math.round(Number(result.trip.summary.time) / 60);
+        const duration = totalMinutes >= 60
+          ? `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`
+          : `${totalMinutes} min`;
+        setRouteStatus(`Road route: ${kilometers} km | about ${duration}`);
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setRouteStatus(`Road route unavailable: ${error.message}`);
+        }
+      });
+
+    return () => {
+      controller.abort();
+      resizeObserver?.disconnect();
+      map.remove();
+    };
+  }, []);
+
+  return h("section", { className: "hero-route-map", "aria-label": "Real road route preview" },
+    h("div", { ref: mapElementRef, className: "hero-route-map-canvas", role: "region", "aria-label": "Map showing the route from Vijayawada to Nuzvid" }),
+    h("div", { className: "hero-map-caption" },
+      h("span", { role: "status", "aria-live": "polite" }, routeStatus),
+      h("small", null, "Map data OpenStreetMap contributors | Routing via Valhalla")
+    )
+  );
+}
+
 function Landing() {
   function scrollTo(id) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -381,16 +518,7 @@ function Landing() {
               h("a", { className: "secondary hero-secondary", href: "/start-journey?demo=1" }, "Try Live Demo")
             )
           ),
-          h("div", { className: "route-preview", "aria-label": "Illustration of a tracked route" },
-            h("div", { className: "route-sky" }),
-            h("div", { className: "route-road" },
-              h("span", { className: "route-dash route-dash-one" }),
-              h("span", { className: "route-dash route-dash-two" })
-            ),
-            h("div", { className: "route-point route-start" }, h("span", null, "Start")),
-            h("div", { className: "route-traveller" }, h("span", null, "PG")),
-            h("div", { className: "route-point route-end" }, h("span", null, "Destination"))
-          )
+          h(LandingRouteMap)
         )
       ),
       h("section", { className: "home-safety-card", "aria-label": "Journey safety status" },
@@ -801,7 +929,13 @@ function Trip({ trip, setTrip, onDone }) {
   const [now, setNow] = useState(Date.now());
   const [err, setErr] = useState("");
   const [checkInStatus, setCheckInStatus] = useState(trip.checkInStatus || "");
+  const [checkInRequestedAt, setCheckInRequestedAt] = useState(trip.checkInRequestedAt || "");
+  const [checkInAt, setCheckInAt] = useState(trip.checkInAt || "");
   const [demoSignal, setDemoSignal] = useState("normal");
+  const [demoEscalated, setDemoEscalated] = useState(false);
+  const [demoJourneyStatus, setDemoJourneyStatus] = useState("active");
+  const [safetyEvents, setSafetyEvents] = useState(trip.safetyEvents || []);
+  const [whyOpen, setWhyOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -819,6 +953,8 @@ function Trip({ trip, setTrip, onDone }) {
   );
   const ref = useRef(trip);
   ref.current = trip;
+  const checkInRequestRef = useRef(Boolean(trip.checkInRequestedAt));
+  const lastSafetyStatusRef = useRef(null);
   const initialSentAt = Date.parse(trip.lastLocationAt || "");
   const lastSentAtRef = useRef(Number.isFinite(initialSentAt) ? initialSentAt : 0);
   const lastAttemptStartedAtRef = useRef(0);
@@ -917,7 +1053,9 @@ function Trip({ trip, setTrip, onDone }) {
     lastAttemptStartedAtRef.current = Date.now();
     let succeeded = false;
     try {
-      const d = await call(`/trips/${ref.current.tripId}/location`, { lat: position.lat, lon: position.lon });
+      const d = await call(`/trips/${ref.current.tripId}/location`, {
+        lat: position.lat, lon: position.lon, accuracy: position.accuracy,
+      });
       if (!activeRef.current) return;
       const sentAt = d.lastLocationAt || new Date().toISOString();
       const parsedSentAt = Date.parse(sentAt);
@@ -1085,14 +1223,23 @@ function Trip({ trip, setTrip, onDone }) {
   }
 
   async function respondToSafetyCheck(value) {
-    const response = value === "I am safe" ? "safe"
-      : value === "Taking a break" ? "break"
-      : value === "Facing travel difficulties" ? "difficulties"
+    const response = value === "I'm Safe" ? "safe"
+      : value === "Taking a Break" ? "break"
+      : value === "Facing Travel Difficulties" ? "difficulties"
       : "assistance";
     try {
-      await call(`/trips/${ref.current.tripId}/check-in`, { response });
-      setCheckInStatus(value);
-      save({ ...ref.current, checkInStatus: value });
+      if (!ref.current.demo) {
+        await call(`/trips/${ref.current.tripId}/check-in`, { response });
+      } else if (response === "assistance") {
+        setDemoEscalated(true);
+      }
+      const checkedAt = new Date().toISOString();
+      setCheckInStatus(response);
+      setCheckInAt(checkedAt);
+      save({ ...ref.current, checkInStatus: response, checkInAt: checkedAt });
+      if (response === "assistance" && !ref.current.demo) {
+        await call(`/trips/${ref.current.tripId}/sos`, { reason: "panic" });
+      }
     } catch (e) {
       setErr(e.message);
     }
@@ -1187,7 +1334,27 @@ function Trip({ trip, setTrip, onDone }) {
   async function reached() {
     setBusy(true); setErr("");
     try {
+      if (trip.demo) {
+        recordJourneyHistory(trip, "arrived");
+        activeRef.current = false;
+        stopWatch();
+        clearRetryTimer();
+        clearNoResponseTimer();
+        pendingPositionRef.current = null;
+        localStorage.removeItem(KEY);
+        onDone("Demo arrival confirmed. No email was sent.");
+        return;
+      }
       await call(`/trips/${trip.tripId}/reached`);
+      let safetyHistorySaved = true;
+      try {
+        await call(`/trips/${trip.tripId}/safety-event`, {
+          status: "ARRIVED", score: risk.score, factors: risk.factors,
+          recommendation: risk.recommendation, confidence: risk.confidence, missing: risk.missing,
+        });
+      } catch {
+        safetyHistorySaved = false;
+      }
       activeRef.current = false;
       stopWatch();
       clearRetryTimer();
@@ -1195,7 +1362,9 @@ function Trip({ trip, setTrip, onDone }) {
       pendingPositionRef.current = null;
       recordJourneyHistory(trip, "arrived");
       localStorage.removeItem(KEY);
-      onDone("Glad you made it. Pending alerts are cancelled.");
+      onDone(safetyHistorySaved
+        ? "Glad you made it. Pending alerts are cancelled."
+        : "Arrived and pending alerts were cancelled, but the safety assessment history could not be saved.");
     } catch (e) {
       if (e.status === 404 || e.status === 409) {
         activeRef.current = false;
@@ -1240,7 +1409,18 @@ function Trip({ trip, setTrip, onDone }) {
     setBusy(true);
     setErr("");
     try {
-      await call(`/trips/${trip.tripId}/cancel`, {});
+      if (!trip.demo) await call(`/trips/${trip.tripId}/cancel`, {});
+      let safetyHistorySaved = true;
+      if (!trip.demo) {
+        try {
+          await call(`/trips/${trip.tripId}/safety-event`, {
+            status: "CANCELLED", score: risk.score, factors: risk.factors,
+            recommendation: risk.recommendation, confidence: risk.confidence, missing: risk.missing,
+          });
+        } catch {
+          safetyHistorySaved = false;
+        }
+      }
       activeRef.current = false;
       stopWatch();
       clearRetryTimer();
@@ -1248,7 +1428,9 @@ function Trip({ trip, setTrip, onDone }) {
       pendingPositionRef.current = null;
       recordJourneyHistory(trip, "cancelled");
       localStorage.removeItem(KEY);
-      onDone("Journey cancelled.");
+      onDone(safetyHistorySaved
+        ? "Journey cancelled."
+        : "Journey cancelled, but the safety assessment history could not be saved.");
     } catch (e) {
       setBusy(false);
       setErr(e.message);
@@ -1278,13 +1460,83 @@ function Trip({ trip, setTrip, onDone }) {
   const lastSuccessfulSend = lastSentAtRef.current || startedAt;
   const showTrackingWarning = trip.shared && Number.isFinite(lastSuccessfulSend) && now - lastSuccessfulSend > 20 * 60 * 1000;
   const risk = calculateJourneyRisk({
-    visibilityM: demoSignal === "fog" ? 800 : w?.visibilityM,
-    gpsFreshMs: demoSignal === "gps-loss" ? 40 * 60 * 1000 : (lastSuccessfulSend ? now - lastSuccessfulSend : null),
+    visibilityM: ["fog", "escalated"].includes(demoSignal) ? 800 : w?.visibilityM,
+    gpsFreshMs: ["gps-loss", "escalated"].includes(demoSignal) ? 40 * 60 * 1000 : (lastSuccessfulSend ? now - lastSuccessfulSend : null),
     gpsAccuracyM: currentFix?.accuracy,
-    delayMs: demoSignal === "delay" ? 30 * 60 * 1000 : Math.max(0, now - Date.parse(trip.etaIso)),
-    stationaryMs: demoSignal === "stop" ? (trip.demo ? 20000 : 20 * 60 * 1000) : 0,
+    delayMs: ["delay", "escalated"].includes(demoSignal) ? 30 * 60 * 1000 : Math.max(0, now - Date.parse(trip.etaIso)),
+    stationaryMs: ["stop", "escalated"].includes(demoSignal)
+      ? (trip.demo ? 20000 : 20 * 60 * 1000)
+      : (trip.shared && lastSuccessfulSend && now - lastSuccessfulSend < 20 * 60 * 1000
+        ? now - stationarySinceRef.current
+        : null),
+    precipitationMm: w?.precipitationMm,
+    windSpeedKmh: w?.windSpeedKmh,
+    checkInRequestedAt: ["unanswered", "escalated"].includes(demoSignal) || checkInRequestedAt ? checkInRequestedAt || now : null,
+    checkInAt,
+    checkInStatus,
     demo: trip.demo,
   });
+  const journeyStatus = demoJourneyStatus !== "active"
+    ? demoJourneyStatus.toUpperCase()
+    : trip.status === "reached" ? "ARRIVED"
+      : trip.status === "cancelled" ? "CANCELLED"
+        : demoEscalated ? "HIGH ATTENTION"
+        : left <= 0 ? "OVERDUE" : risk.level;
+  const weatherWarnings = [];
+  if (typeof w?.visibilityM === "number" && w.visibilityM < 2000) weatherWarnings.push(`visibility ${w.visibilityM} m`);
+  if (typeof w?.precipitationMm === "number" && w.precipitationMm >= 2) weatherWarnings.push(`precipitation ${w.precipitationMm} mm`);
+  if (typeof w?.windSpeedKmh === "number" && w.windSpeedKmh >= 40) weatherWarnings.push(`wind ${w.windSpeedKmh} km/h`);
+
+  useEffect(() => {
+    if (risk.score < 40 || risk.reasons.length < 2 || checkInRequestRef.current || !trip.tripId || trip.status !== "active") return;
+    checkInRequestRef.current = true;
+    if (trip.demo) {
+      const requestedAt = new Date().toISOString();
+      setCheckInRequestedAt(requestedAt);
+      setDemoSignal((current) => current === "normal" ? "unanswered" : current);
+      return;
+    }
+    call(`/trips/${trip.tripId}/check-in-request`, {})
+      .then((result) => {
+        if (result.requestedAt) {
+          setCheckInRequestedAt(result.requestedAt);
+          save({ ...ref.current, checkInRequestedAt: result.requestedAt });
+        }
+      })
+      .catch((error) => {
+        checkInRequestRef.current = false;
+        setErr(`Could not request a safety check-in: ${error.message}`);
+      });
+  }, [risk.score, trip.demo, trip.tripId, trip.status]);
+
+  useEffect(() => {
+    if (lastSafetyStatusRef.current === journeyStatus) return;
+    lastSafetyStatusRef.current = journeyStatus;
+    const event = {
+      status: journeyStatus,
+      score: risk.score,
+      factors: risk.factors,
+      recommendation: risk.recommendation,
+      confidence: risk.confidence,
+      missing: risk.missing,
+    };
+    if (trip.demo) {
+      const localEvent = { ...event, reasons: risk.reasons, at: new Date().toISOString() };
+      const nextEvents = [...safetyEvents, localEvent].slice(-20);
+      setSafetyEvents(nextEvents);
+      save({ ...ref.current, safetyEvents: nextEvents });
+      return;
+    }
+    call(`/trips/${trip.tripId}/safety-event`, event)
+      .then(({ status, event: storedEvent }) => {
+        if (storedEvent && status === "recorded") {
+          const nextEvents = [...safetyEvents, storedEvent].slice(-20);
+          setSafetyEvents(nextEvents);
+          save({ ...ref.current, safetyEvents: nextEvents });
+        }
+      })
+      .catch((error) => setErr(`Could not save the safety status history: ${error.message}`));
+  }, [journeyStatus, risk.score, risk.reasons, risk.factors, risk.recommendation, risk.confidence, risk.missing, trip.demo, trip.tripId]);
 
   return h(
     "section",
@@ -1328,31 +1580,57 @@ function Trip({ trip, setTrip, onDone }) {
     ),
     h("section", { className: "risk-summary", "aria-label": "Journey risk report" },
       h("div", { className: "risk-heading" },
-        h("div", null, h("span", { className: "eyebrow" }, "Adaptive journey safety"), h("h2", null, "Journey Attention Report")),
-        h("div", { className: `risk-badge risk-${risk.level.toLowerCase().replaceAll(" ", "-")}` },
-          h("strong", null, String(risk.score)), h("span", null, risk.level)
+        h("div", null, h("span", { className: "eyebrow" }, "Adaptive journey safety"), h("h2", null, "Journey Safety Score")),
+        h("div", { className: `risk-badge risk-${journeyStatus.toLowerCase().replaceAll(" ", "-")}` },
+          h("strong", null, String(risk.score)), h("span", null, journeyStatus)
         )
+      ),
+      h("p", { className: "risk-recommendation" }, risk.recommendation),
+      h("button", { type: "button", className: "text-button why-toggle", onClick: () => setWhyOpen((open) => !open), "aria-expanded": whyOpen },
+        whyOpen ? "Hide details" : "Why this status?"
+      ),
+      whyOpen && h("div", { className: "why-status-panel" },
+        h("h3", null, "Why this status?"),
+        risk.reasons.length
+          ? h("ul", null, risk.reasons.map((reason) => h("li", { key: reason }, reason)))
+          : h("p", null, "No concerning signals are currently available."),
+        h("p", null, `Data confidence: ${risk.confidence}%.`),
+        risk.missing.length > 0 && h("p", null, `Unavailable data: ${risk.missing.join(", ")}. Missing data is not treated as an emergency.`)
       ),
       h("div", { className: "risk-factors" },
         risk.factors.map((factor) => h("div", { className: "risk-factor", key: factor.key },
           h("span", null, factor.key),
           h("strong", null, factor.label),
-          h("small", null, `+${factor.contribution}`)
+          h("small", null, `${factor.contribution} points`)
         ))
       ),
-      h("p", { className: "risk-note" }, "This is an explainable attention score, not an accident or safety prediction.")
+      h("p", { className: "risk-note" }, "Prototype attention score. Not a validated accident prediction or a safety guarantee.")
     ),
     h("section", { className: "checkin-card", "aria-label": "Safety check-in" },
       h("h2", null, "Are you safe?"),
-      h("p", { className: "hint" }, "Use this check-in after an unusual delay, stop or weather warning."),
+      h("p", { className: "hint" }, checkInRequestedAt
+        ? "Your journey is taking longer than expected. Are you safe?"
+        : "Check in after an unusual delay, stop or weather warning. An unanswered check-in is not proof of an emergency."),
       h("div", { className: "checkin-actions" },
-        ["I am safe", "Taking a break", "Facing travel difficulties", "Need assistance"].map((label) =>
+        [["I'm Safe", "safe"], ["Taking a Break", "break"], ["Facing Travel Difficulties", "difficulties"], ["Need Assistance", "assistance"]].map(([label, response]) =>
           h("button", { type: "button", key: label,
-            className: checkInStatus === label ? "checkin-option selected" : "checkin-option",
+            className: checkInStatus === response ? "checkin-option selected" : "checkin-option",
             onClick: () => respondToSafetyCheck(label) }, label)
         )
       ),
-      checkInStatus && h("p", { className: "extension-message", role: "status" }, `Check-in: ${checkInStatus}`)
+      checkInStatus && h("p", { className: "extension-message", role: "status" }, `Check-in: ${checkInStatus}.`)
+    ),
+    h("section", { className: "event-timeline", "aria-label": "Journey event history" },
+      h("h2", null, "Journey Event History"),
+      safetyEvents.length
+        ? h("ol", null, safetyEvents.slice().reverse().map((event, index) =>
+          h("li", { key: `${event.at}-${index}` },
+            h("strong", null, `${event.status} (${event.score}/100)`),
+            h("time", { dateTime: event.at }, new Date(event.at).toLocaleString()),
+            event.reasons?.length > 0 && h("span", null, event.reasons.join("; "))
+          )
+        ))
+        : h("p", { className: "hint" }, "No status changes have been recorded.")
     ),
     trip.demo && h("section", { className: "demo-card", "aria-label": "Demo controls" },
       h("h2", null, "Demo controls"),
@@ -1361,12 +1639,36 @@ function Trip({ trip, setTrip, onDone }) {
         [
           ["normal", "Reset"], ["fog", "Simulate fog"], ["gps-loss", "Simulate GPS loss"],
           ["delay", "Simulate delay"], ["stop", "Simulate stop"],
+          ["unanswered", "Simulate unanswered check-in"], ["escalated", "Simulate guardian escalation"],
         ].map(([value, label]) => h("button", {
           type: "button", key: value,
           className: demoSignal === value ? "secondary selected" : "secondary",
-          onClick: () => setDemoSignal(value),
+          onClick: () => {
+            setDemoSignal(value);
+            if (value === "normal") {
+              setDemoEscalated(false);
+              setDemoJourneyStatus("active");
+              setCheckInRequestedAt("");
+              setCheckInAt("");
+              setCheckInStatus("");
+              checkInRequestRef.current = false;
+              setSafetyEvents([]);
+              lastSafetyStatusRef.current = null;
+            } else if (value === "unanswered" || value === "escalated") {
+              setCheckInRequestedAt(new Date().toISOString());
+              setCheckInAt("");
+              setCheckInStatus("");
+              checkInRequestRef.current = true;
+              if (value === "escalated") setDemoEscalated(true);
+            }
+          },
         }, label))
-      )
+      ),
+      h("button", { type: "button", className: "secondary", onClick: () => {
+        setDemoJourneyStatus("arrived");
+        setDemoEscalated(false);
+      } }, "Simulate successful arrival"),
+      demoEscalated && h("p", { className: "extension-message", role: "status" }, "Simulated guardian escalation. No real notification was sent.")
     ),
     h("section", { className: "extension-card", "aria-label": "Extend trip time" },
       h("h2", null, t(lang, "Stopped for fog? Pulled over?")),
@@ -1447,17 +1749,25 @@ function Trip({ trip, setTrip, onDone }) {
       h("li", null, h("b", null, "Live tracking URL "), h("a", { href: trackUrl, target: "_blank", rel: "noreferrer" }, "Open guardian map"))
     ),
     h("section", { className: "weather-card", "aria-label": "Weather details" },
-      h("h2", null, t(lang, "Weather")),
+      h("h2", null, "Weather Awareness"),
       h("dl", null,
+        h("div", null, h("dt", null, "Conditions"), h("dd", null, weatherCodeLabel(w?.weatherCode))),
+        h("div", null, h("dt", null, "Temperature"), h("dd", null, w?.temperatureC != null ? `${w.temperatureC} C` : "Not available")),
         h("div", null, h("dt", null, t(lang, "Visibility")), h("dd", null, w?.visibilityM != null ? `${w.visibilityM} m` : "Not available")),
         h("div", null, h("dt", null, t(lang, "Fog conditions")), h("dd", null, fogLabel(w?.visibilityM, lang))),
+        h("div", null, h("dt", null, "Precipitation"), h("dd", null, w?.precipitationMm != null ? `${w.precipitationMm} mm` : "Not available")),
+        h("div", null, h("dt", null, "Wind"), h("dd", null, w?.windSpeedKmh != null ? `${w.windSpeedKmh} km/h` : "Not available")),
         h("div", null, h("dt", null, t(lang, "Time adjustment")), h("dd", null, w?.pct != null ? `${w.pct}%` : "Not available")),
+        h("div", null, h("dt", null, "Last updated"), h("dd", null, w?.updatedAt ? new Date(w.updatedAt).toLocaleTimeString() : "Not available"),
+        ),
         h("div", null, h("dt", null, t(lang, "Weather forecast")), h("dd", null,
           w?.visibilityM != null
             ? `${fogLabel(w.visibilityM, lang)}. ${w.pct ? `${w.pct}% ${t(lang, "extra time.")}` : t(lang, "No extra time.")}`
             : t(lang, "Forecast unavailable")
         ))
-      )
+      ),
+      weatherWarnings.length > 0 &&
+        h("p", { className: "weather-warning" }, `Weather conditions may need attention: ${weatherWarnings.join(", ")}. Allow extra time and follow local road guidance; weather alone does not establish danger.`)
     ),
     typeof w?.visibilityM === "number" && w.visibilityM < 200 && h("section", { className: "safety-card" },
       h("h2", null, t(lang, "Dense fog safety")),
@@ -1510,6 +1820,18 @@ function GuardianTracker({ tripId }) {
   const left = Date.parse(data.etaIso) - now;
   const isReached = data.status === "reached";
   const dist = distanceKm(data.lat, data.lon, data.destLat, data.destLon);
+  const weather = data.weather || {};
+  const contactRisk = calculateJourneyRisk({
+    visibilityM: weather.visibilityM,
+    precipitationMm: weather.precipitationMm,
+    windSpeedKmh: weather.windSpeedKmh,
+    gpsFreshMs: data.lastLocationAt ? now - Date.parse(data.lastLocationAt) : null,
+    gpsAccuracyM: data.lastAccuracy,
+    delayMs: Math.max(0, now - Date.parse(data.etaIso)),
+    checkInRequestedAt: data.checkInRequestedAt,
+    checkInAt: data.checkInAt,
+    checkInStatus: data.checkInStatus,
+  });
 
   return h(
     "section",
@@ -1541,6 +1863,57 @@ function GuardianTracker({ tripId }) {
       h("li", null, h("b", null, "Current village / area "), placeNames.curr || "Locating..."),
       h("li", null, h("b", null, "Destination "), placeNames.dest || data.destination),
       h("li", null, h("b", null, "Remaining distance "), dist != null ? `${dist.toFixed(2)} km` : "Calculating...")
+    ),
+    h("section", { className: "risk-summary", "aria-label": "Journey safety explanation" },
+      h("h2", null, "Journey Safety Score"),
+      h("div", { className: `risk-badge risk-${(isReached ? "arrived" : data.status === "cancelled" ? "cancelled" : contactRisk.level).toLowerCase().replaceAll(" ", "-")}` },
+        h("strong", null, String(contactRisk.score)),
+        h("span", null, isReached ? "ARRIVED" : data.status === "cancelled" ? "CANCELLED" : contactRisk.level)
+      ),
+      h("h3", null, "Why this status?"),
+      contactRisk.reasons.length
+        ? h("ul", null, contactRisk.reasons.map((reason) => h("li", { key: reason }, reason)))
+        : h("p", null, "No concerning signals are currently available."),
+      h("p", null, `${contactRisk.recommendation} Data confidence: ${contactRisk.confidence}%.`),
+      contactRisk.missing.length > 0 && h("p", { className: "hint" }, `Unavailable data: ${contactRisk.missing.join(", ")}. Missing data alone is not an emergency.`),
+      h("p", { className: "risk-note" }, "Prototype attention score. Not a validated accident prediction or a safety guarantee.")
+    ),
+    h("section", { className: "weather-card", "aria-label": "Journey weather" },
+      h("h2", null, "Weather Awareness"),
+      h("dl", null,
+        h("div", null, h("dt", null, "Conditions"), h("dd", null, weatherCodeLabel(weather.weatherCode))),
+        h("div", null, h("dt", null, "Visibility"), h("dd", null, weather.visibilityM != null ? `${weather.visibilityM} m` : "Not available")),
+        h("div", null, h("dt", null, "Temperature"), h("dd", null, weather.temperatureC != null ? `${weather.temperatureC} C` : "Not available")),
+        h("div", null, h("dt", null, "Precipitation"), h("dd", null, weather.precipitationMm != null ? `${weather.precipitationMm} mm` : "Not available")),
+        h("div", null, h("dt", null, "Wind"), h("dd", null, weather.windSpeedKmh != null ? `${weather.windSpeedKmh} km/h` : "Not available")),
+        h("div", null, h("dt", null, "Last updated"), h("dd", null, weather.updatedAt ? new Date(weather.updatedAt).toLocaleString() : "Not available"))
+      )
+    ),
+    h("section", { className: "event-timeline", "aria-label": "Guardian notification timeline" },
+      h("h2", null, "Journey Event History"),
+      Array.isArray(data.events) && data.events.length
+        ? h("ol", null, data.events.slice().reverse().map((event, index) =>
+          h("li", { key: `${event.at}-${index}` },
+            h("strong", null, event.label),
+            h("time", { dateTime: event.at }, new Date(event.at).toLocaleString())
+          )
+        ))
+        : h("p", { className: "hint" }, "No journey events have been recorded yet."),
+      Array.isArray(data.safetyEvents) && data.safetyEvents.length > 0 && h("div", { className: "safety-event-details" },
+        h("h3", null, "Safety assessment history"),
+        data.safetyEvents.slice().reverse().map((event, index) =>
+          h("article", { key: `${event.at}-${index}` },
+            h("strong", null, `${event.status} (${event.score}/100)`),
+            h("time", { dateTime: event.at }, new Date(event.at).toLocaleString()),
+            event.factors?.length > 0 && h("ul", null, event.factors.map((factor) =>
+              h("li", { key: factor.key }, `${factor.key}: ${factor.label} (+${factor.contribution})`)
+            )),
+            event.missing?.length > 0 && h("p", { className: "hint" }, `Unavailable data: ${event.missing.join(", ")}.`),
+            h("p", null, event.recommendation)
+          )
+        )
+      ),
+      data.checkInEscalatedAt && h("p", { className: "hint" }, `Guardian notified at ${new Date(data.checkInEscalatedAt).toLocaleString()}.`)
     )
   );
 }

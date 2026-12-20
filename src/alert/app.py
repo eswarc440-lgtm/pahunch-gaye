@@ -145,8 +145,112 @@ def distance_km(item):
     return 6371 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+def send_checkin_notification(item, kind, now):
+    lang = item.get("lang", "en")
+    if kind == "checkin-reminder":
+        if lang == "te":
+            subject = "Pahunch Gaye? - మీ ప్రయాణ స్థితిని నిర్ధారించండి"
+            body = f"నమస్కారం {item['name']}, దయచేసి Pahunch Gaye? యాప్‌లో మీ స్థితిని నిర్ధారించండి. స్పందించకపోతే మీ పరిచయ వ్యక్తికి సమాచారం వెళ్తుంది."
+        elif lang == "hi":
+            subject = "Pahunch Gaye? - यात्रा की स्थिति बताएं"
+            body = f"नमस्ते {item['name']}, कृपया Pahunch Gaye? ऐप में अपनी स्थिति बताएं। जवाब न मिलने पर आपके संपर्क को सूचना दी जाएगी।"
+        else:
+            subject = "Pahunch Gaye? Reminder: please check in"
+            body = f"Hi {item['name']}, please open Pahunch Gaye? and tell us how your journey is going. Your trusted contact may be notified if you do not respond. An unanswered check-in is not proof of an emergency."
+        send(item["travellerEmail"], subject, body)
+        return
+
+    reasons = ["The traveller has not responded to the safety check-in."]
+    if now > int(item["etaEpoch"]):
+        delay_minutes = max(1, (now - int(item["etaEpoch"])) // 60)
+        reasons.append(f"Expected arrival time passed by about {delay_minutes} minutes.")
+    if item.get("weatherVisibilityM") is not None and int(item["weatherVisibilityM"]) < 5000:
+        reasons.append(f"Visibility was last reported at {int(item['weatherVisibilityM'])} metres.")
+    if item.get("precipitationMm") is not None and float(item["precipitationMm"]) >= 2:
+        reasons.append(f"Precipitation was last reported at {float(item['precipitationMm']):g} mm.")
+    if item.get("windSpeedKmh") is not None and float(item["windSpeedKmh"]) >= 40:
+        reasons.append(f"Wind speed was last reported at {float(item['windSpeedKmh']):g} km/h.")
+
+    if "lastLocationAt" in item:
+        last_location = int(item["lastLocationAt"])
+        freshness = max(0, now - last_location)
+        if freshness > 20 * 60:
+            reasons.append(f"No GPS update for about {freshness // 60} minutes.")
+        place = None
+        try:
+            place = reverse_geocode(float(item["lastLat"]), float(item["lastLon"]))
+        except Exception:
+            pass
+        place = place or f"{item['lastLat']}, {item['lastLon']}"
+        location = f"Last known location: {place}\nMap: https://www.google.com/maps?q={item['lastLat']},{item['lastLon']}"
+        location += f"\nLast GPS update: {fmt(item['lastLocationAt'])}"
+    else:
+        location = "No GPS location has been shared."
+
+    contact_url = f"{APP_URL.rstrip('/')}/c/{item['contactToken']}" if APP_URL.startswith("http") and item.get("contactToken") else ""
+    link_line = f"Read-only journey page: {contact_url}" if contact_url else ""
+    body = "\n\n".join([
+        "Journey attention required",
+        f"Traveller: {item['name']}",
+        f"Destination: {item['destination']}",
+        "Reasons:\n- " + "\n- ".join(reasons),
+        location,
+        f"Check-in requested: {fmt(item['checkInRequestedAt'])}",
+        "Recommended action: Contact the traveller. An unanswered check-in is not proof of an emergency.",
+        link_line,
+    ])
+    subject = f"Journey attention required: {item['name']}"
+    send(item["contactEmail"], subject, body)
+
+
+def handle_checkin_schedule(tid, kind):
+    now = int(datetime.now(timezone.utc).timestamp())
+    item = table().get_item(Key={"tripId": tid}, ConsistentRead=True).get("Item")
+    if not item or item.get("status") != "active" or not item.get("checkInRequestedAt"):
+        return {"sent": False}
+    if item.get("demo") or item.get("checkInAt") or item.get("sosSentAt"):
+        return {"sent": False, "resolved": True}
+    reminder = kind == "checkin-reminder"
+    due_at = int(item.get("checkInReminderAt" if reminder else "checkInEscalationAt", 0))
+    if now < due_at:
+        return {"sent": False, "deferred": True}
+    flag = "checkInReminderSentAt" if reminder else "checkInEscalatedAt"
+    names = {"#s": "status", "#f": flag}
+    values = {":active": "active", ":now": now, ":requested": item["checkInRequestedAt"]}
+    condition = "#s=:active AND checkInRequestedAt=:requested AND attribute_not_exists(checkInAt) AND attribute_not_exists(#f)"
+    if not reminder:
+        condition += " AND attribute_not_exists(sosSentAt)"
+    try:
+        table().update_item(
+            Key={"tripId": tid}, UpdateExpression="SET #f=:now",
+            ConditionExpression=condition,
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+        )
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return {"sent": False, "already_resolved": True}
+        raise
+    try:
+        send_checkin_notification(item, kind, now)
+    except Exception:
+        try:
+            table().update_item(
+                Key={"tripId": tid}, UpdateExpression="REMOVE #f",
+                ConditionExpression="#f=:now",
+                ExpressionAttributeNames={"#f": flag},
+                ExpressionAttributeValues={":now": now},
+            )
+        except Exception:
+            log.exception("could not release check-in notification claim for %s", tid)
+        raise
+    return {"sent": True}
+
+
 def handler(event, ctx):
     tid, kind = event["tripId"], event["kind"]
+    if kind in ("checkin-reminder", "checkin-escalation"):
+        return handle_checkin_schedule(tid, kind)
     if kind not in ("traveller", "contact"):
         raise ValueError("bad kind")
     key = {"tripId": tid}

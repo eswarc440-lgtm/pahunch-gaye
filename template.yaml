@@ -15,6 +15,16 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
+  CheckInReminderSeconds:
+    Type: Number
+    Default: 300
+    MinValue: 60
+    Description: Seconds after a check-in request before reminding the traveller
+  CheckInEscalationSeconds:
+    Type: Number
+    Default: 900
+    MinValue: 120
+    Description: Seconds after a check-in request before notifying the trusted contact
 
 Globals:
   Function:
@@ -51,6 +61,8 @@ Resources:
         "POST /contact/{token}/confirm": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
         "POST /trips/{id}/sos": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
         "POST /trips/{id}/check-in": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/check-in-request": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
+        "POST /trips/{id}/safety-event": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
         "POST /trips/{id}/cancel": {ThrottlingBurstLimit: 1, ThrottlingRateLimit: 1}
 
   AlertFunction:
@@ -106,6 +118,8 @@ Resources:
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
           ENABLE_DEMO: !Ref EnableDemo
           SENDER_EMAIL: !Ref SenderEmail
+          CHECKIN_REMINDER_SECONDS: !Ref CheckInReminderSeconds
+          CHECKIN_ESCALATION_SECONDS: !Ref CheckInEscalationSeconds
           APP_URL: !Select [0, !Ref AllowedOrigins]
       Policies:
         - Version: '2012-10-17'
@@ -134,6 +148,8 @@ Resources:
         ContactConfirm: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/contact/{token}/confirm"}}
         Sos: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/sos"}}
         CheckIn: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/check-in"}}
+        CheckInRequest: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/check-in-request"}}
+        SafetyEvent: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/safety-event"}}
         Cancel: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: "/trips/{id}/cancel"}}
 
   WebBucket:

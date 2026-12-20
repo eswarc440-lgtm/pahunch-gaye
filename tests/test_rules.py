@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import secrets
 import unittest
@@ -48,6 +49,61 @@ class ContactTokenTests(unittest.TestCase):
         self.assertTrue(api.valid_contact_token(secrets.token_urlsafe(24)))
         for token in ("", "a" * 31, "a" * 33, "bad/token" + "a" * 23):
             self.assertFalse(api.valid_contact_token(token))
+
+
+class ScheduleCleanupTests(unittest.TestCase):
+    def test_safety_confirmation_only_cancels_checkin_schedules(self):
+        with mock.patch.object(api, "delete_schedule") as delete_schedule:
+            api.delete_checkin_schedules("trip-123")
+        self.assertEqual(
+            [call.args[0] for call in delete_schedule.call_args_list],
+            ["trip-123-checkin-reminder", "trip-123-checkin-escalation"],
+        )
+
+    def test_safe_checkin_keeps_trip_eta_schedules(self):
+        fake_table = mock.Mock()
+        fake_table.get_item.return_value = {"Item": {"tripId": "trip-123", "status": "active"}}
+        with (
+            mock.patch.object(api, "table", return_value=fake_table),
+            mock.patch.object(api, "delete_checkin_schedules") as delete_checkin,
+            mock.patch.object(api, "delete_trip_schedules") as delete_all,
+        ):
+            result = api.check_in("trip-123", {"response": "safe"})
+        self.assertEqual(result["statusCode"], 200)
+        delete_checkin.assert_called_once_with("trip-123")
+        delete_all.assert_not_called()
+
+
+class SafetyEventTests(unittest.TestCase):
+    def test_safety_status_event_is_saved_with_server_timestamp(self):
+        fake_table = mock.Mock()
+        fake_table.get_item.return_value = {"Item": {"tripId": "trip-123", "status": "active"}}
+        payload = {
+            "status": "CAUTION",
+            "score": 40,
+            "confidence": 80,
+            "recommendation": "Allow extra travel time.",
+            "missing": ["Route deviation"],
+            "factors": [{"key": "Weather", "label": "Reduced visibility", "contribution": 25}],
+        }
+        with mock.patch.object(api, "table", return_value=fake_table):
+            result = api.safety_event("trip-123", payload)
+        self.assertEqual(result["statusCode"], 201)
+        stored = fake_table.update_item.call_args.kwargs["ExpressionAttributeValues"][":events"]
+        self.assertEqual(stored[0]["status"], "CAUTION")
+        self.assertEqual(stored[0]["reasons"], ["Reduced visibility"])
+        self.assertTrue(stored[0]["at"].endswith("Z"))
+
+    def test_invalid_safety_score_is_rejected(self):
+        with self.assertRaises(api.Err) as error:
+            api.safety_event("trip-123", {
+                "status": "CAUTION",
+                "score": 101,
+                "confidence": 50,
+                "recommendation": "Continue monitoring.",
+                "factors": [],
+            })
+        self.assertEqual(error.exception.code, 400)
 
 
 class LazyClientTests(unittest.TestCase):
