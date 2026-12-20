@@ -1,4 +1,4 @@
-const CACHE = "pahunch-gaye-shell-v1";
+const CACHE = "pahunch-gaye-shell-v2";
 const SHELL = [
   "/",
   "/index.html",
@@ -24,25 +24,33 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/trips") || url.pathname.startsWith("/contact")) return;
-  const isShellAsset = url.pathname === "/" || url.pathname === "/index.html"
-    || url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/icons/")
-    || /\.(js|css)$/.test(url.pathname);
-  if (!isShellAsset) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
-      return response;
-    }).catch(() => caches.match("/index.html")));
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
+            return response;
+          }
+          return caches.match("/index.html").then((cached) => cached || response);
+        })
+        .catch(() => caches.match("/index.html"))
+    );
     return;
   }
 
-  event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-    if (response.ok) {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(request, copy));
-    }
-    return response;
-  })));
+  event.respondWith(
+    caches.match(request).then((cached) =>
+      cached ||
+      fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+    )
+  );
 });
