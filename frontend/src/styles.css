@@ -12,6 +12,14 @@
   --shadow: 0 8px 24px rgba(29, 43, 51, 0.08);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+section[id] {
+  scroll-margin-top: 88px;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
@@ -757,7 +765,10 @@ button {
 }
 
 .nav-links button,
+.nav-links a,
 .text-link {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
   color: #334155;
@@ -785,6 +796,11 @@ button {
   border-radius: 10px;
   text-decoration: none;
   font-weight: 800;
+}
+
+.landing-status-wrap {
+  width: min(1120px, calc(100% - 2rem));
+  margin: 1rem auto 0;
 }
 
 .landing-main,
@@ -1340,24 +1356,30 @@ button {
   text-decoration: none;
 }
 
-@media (max-width: 800px) {
-  .nav-links button {
-    display: none;
-  }
-
+@media (max-width: 1000px) {
   .hero {
     min-height: auto;
   }
 
   .hero-grid {
     min-height: auto;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
     padding: 4.5rem 0 3rem;
   }
 
+  .hero-copy {
+    max-width: 760px;
+  }
+
   .hero-route-map {
-    height: 300px;
+    height: 360px;
+  }
+}
+
+@media (max-width: 800px) {
+  .nav-links .section-link {
+    display: none;
   }
 
   .feature-grid,
@@ -1399,7 +1421,7 @@ button {
   }
 
   .hero-route-map {
-    height: 250px;
+    height: 280px;
   }
 
   .feature-grid,

@@ -4,12 +4,14 @@ import "leaflet/dist/leaflet.css";
 import { calculateJourneyRisk } from "./riskEngine.js";
 import {
   AlertTriangle, Bell, Check, CloudSun, History, House, MapPin,
-  Navigation, Plus, ShieldCheck, UserRound,
+  Moon, Navigation, Plus, ShieldCheck, Sun,
 } from "lucide-react";
 
 window.L = L;
 const h = React.createElement;
-const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const API = import.meta.env.DEV
+  ? "/api"
+  : (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const KEY = "pg_trip";
 const HISTORY_KEY = "pg_journey_history";
 const LANG_KEY = "pg_lang";
@@ -346,6 +348,14 @@ function Brand({ compact = false }) {
   );
 }
 
+function toggleTheme() {
+  const current = document.documentElement.dataset.theme
+    || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = current === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("pg_theme", next);
+}
+
 function decodePolyline6(encoded) {
   const coordinates = [];
   let index = 0;
@@ -471,15 +481,7 @@ function LandingRouteMap() {
   );
 }
 
-function Landing() {
-  function scrollTo(id) {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  function toggleTheme() {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("pg_theme", next);
-  }
+function Landing({ message, onDismiss }) {
   const features = [
     ["Live GPS tracking", "Share location updates with a clear on-page tracking status."],
     ["Smart arrival monitoring", "Countdown and overdue status stay visible throughout the trip."],
@@ -499,14 +501,20 @@ function Landing() {
       h("nav", { className: "site-nav", "aria-label": "Main navigation" },
         h(Brand),
         h("div", { className: "nav-links" },
-          h("button", { type: "button", onClick: () => scrollTo("features") }, "Features"),
-          h("button", { type: "button", onClick: () => scrollTo("how-it-works") }, "How It Works"),
+          h("a", { className: "section-link", href: "#features" }, "Features"),
+          h("a", { className: "section-link", href: "#how-it-works" }, "How It Works"),
           h("button", { type: "button", className: "theme-toggle", onClick: toggleTheme, "aria-label": "Toggle light and dark theme" }, "Theme"),
           h("a", { className: "nav-start", href: "/start-journey" }, "Start Journey")
         )
       )
     ),
     h("main", { className: "landing-main" },
+      message && h("div", { className: "landing-status-wrap" },
+        h("div", { className: "ok", role: "status" },
+          h("p", null, message),
+          h("button", { type: "button", className: "dismiss", onClick: onDismiss, "aria-label": "Dismiss status message" }, "Dismiss")
+        )
+      ),
       h("section", { className: "hero" },
         h("div", { className: "hero-grid" },
           h("div", { className: "hero-copy" },
@@ -628,7 +636,10 @@ function MobileNavigation({ trip }) {
     h("a", { href: "/dashboard", className: "active" }, h(House, { size: 20 }), h("span", null, "Home")),
     h("a", { href: trip ? `/journey/${trip.tripId}` : "/start-journey" }, h(Navigation, { size: 20 }), h("span", null, "Journey")),
     h("a", { href: "/dashboard#history" }, h(History, { size: 20 }), h("span", null, "History")),
-    h("button", { type: "button", onClick: () => { document.documentElement.dataset.theme = "dark"; } }, h(UserRound, { size: 20 }), h("span", null, "Profile"))
+    h("button", { type: "button", onClick: toggleTheme, "aria-label": "Toggle light and dark theme" },
+      document.documentElement.dataset.theme === "dark" ? h(Sun, { size: 20 }) : h(Moon, { size: 20 }),
+      h("span", null, "Theme")
+    )
   );
 }
 
@@ -2074,10 +2085,10 @@ export default function App() {
           h("span", null, "An active trip is saved on this device."),
           h("a", { className: "secondary", href: `/journey/${trip.tripId}` }, "Resume journey")
         ),
-        h(Landing)
+        h(Landing, { message: msg, onDismiss: () => setMsg("") })
       );
     }
-    return h(Landing);
+    return h(Landing, { message: msg, onDismiss: () => setMsg("") });
   }
   return h("main", null,
     h("h1", null, "Page not found"),
