@@ -22,7 +22,6 @@ frontend/            React app
 ## Public deployment
 
 - Frontend: https://d2vf9m38eix6r7.cloudfront.net
-- API: https://fnnxrgd3ph.execute-api.ap-southeast-2.amazonaws.com
 - AWS region: `ap-southeast-2`
 - Existing CloudFormation stack: `pahunch-gaye`
 - Existing DynamoDB table: `pahunch-gaye-Table-TN8DQFYUXCU0`
